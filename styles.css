@@ -270,3 +270,5 @@ body.drawer-open { overflow: hidden; }
   .compare-table tr.is-diff > * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.drawer-open { overflow: visible; }
 }
+.pill-count { color: var(--ink-secondary); font-weight: 400; }
+.mini-status .badge, .mx-inspect .badge { white-space: normal; }

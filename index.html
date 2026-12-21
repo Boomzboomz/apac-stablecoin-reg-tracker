@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>APAC Stablecoin &amp; Payments Regulatory Tracker</title>
-<meta name="description" content="Stablecoin rules in Singapore, Hong Kong, Japan, the UAE and the US, with APAC stablecoin volume under three published methodologies. As of 21 Dec 2026.">
+<meta name="description" content="Stablecoin rules in Singapore, Hong Kong, Japan, the UAE and the US, with APAC stablecoin volume under three published methodologies. Sources verified 21 Dec 2026.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230F6B66'/%3E%3Cpath d='M4 5h8M4 8h8M4 11h5' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./tokens.css">
 <link rel="stylesheet" href="./styles.css">
@@ -19,7 +20,7 @@
         <h1>APAC Stablecoin &amp; Payments Regulatory Tracker</h1>
         <p class="standfirst">Who may issue, what must back the token, and when the rules bite, across Singapore, Hong Kong, Japan, the UAE and the United States. Includes the APAC Stablecoin Volume Tracker.</p>
       </div>
-      <span class="meta-pill">As of 21 Dec 2026</span>
+      <span class="meta-pill" id="as-of">Sources verified 21 Dec 2026</span>
     </div>
     <nav class="page-nav" aria-label="On this page">
       <a href="#matrix">Use-case matrix</a>
@@ -40,7 +41,7 @@
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Next major deadline</div>
-        <div class="kpi-value" id="kpi-deadline">Not publicly disclosed</div>
+        <div class="kpi-value" id="kpi-deadline">Not stated in cited sources</div>
         <div class="kpi-sub" id="kpi-deadline-sub">No upcoming dated deadline in the cited sources</div>
       </div>
       <div class="kpi-card">
@@ -72,7 +73,7 @@
         <div class="filter-row">
           <label class="filter-label" for="q">Keyword</label>
           <div class="filter-group search-group">
-            <input class="search-input" id="q" type="search" autocomplete="off" placeholder="e.g. trust bank, HSBC, repo">
+            <input class="search-input" id="q" type="search" autocomplete="off" placeholder="e.g. trust bank, HSBC, repo, AML">
             <button type="button" class="text-button" id="reset" hidden>Clear all filters</button>
           </div>
         </div>
@@ -105,9 +106,10 @@
       <div class="methodology-note">
         <h3>How to read the matrix</h3>
         <ul>
-          <li><strong>Allowed</strong>: the cited sources show this activity already happening under the regime with licensed or registered tokens, and state no licence the user needs for it.</li>
+          <li><strong>Live with licensed tokens (no user licence stated in sources)</strong>: the cited sources show this activity already happening under the regime with licensed or registered tokens, and state no licence the user needs for it. This is an operational observation, not a legal conclusion that the activity is permitted for any given user.</li>
           <li><strong>Restricted / Licensed</strong>: the cited sources state a licence, registration, reservation or restriction for this activity. Proposals still in consultation are labelled “Proposed”.</li>
-          <li><strong>Not publicly disclosed</strong>: the cited sources say nothing on it. That does not mean no rule exists; check the regulator’s own text.</li>
+          <li><strong>Not stated in cited sources</strong>: the cited sources say nothing on it. That does not mean no rule exists, or that the rule is not public; check the regulator’s own text.</li>
+          <li><strong>Scope gaps</strong>: the DIFC (DFSA) is not covered in the cited sources. AML / Travel Rule / sanctions rules are not stated in the cited sources, except that the HKMA supervises licensees under an AML guideline; see each regime’s details and the comparison.</li>
           <li>Regimes are listed in a fixed order. Nothing is scored, weighted or ranked. The role lens only highlights columns; it never hides or reorders anything.</li>
         </ul>
       </div>
@@ -130,7 +132,7 @@
         </table>
         <div class="empty-state" id="empty" hidden></div>
       </div>
-      <p class="table-note">“Not publicly disclosed” means the sources cited on this page do not state it. It does not mean the regulator has no rule, so check the regulator’s own text before relying on it.</p>
+      <p class="table-note">“Not stated in cited sources” means the sources cited on this page do not state it. It does not mean the regulator has no rule, so check the regulator’s own text before relying on it.</p>
 
       <details class="excluded" id="excluded" hidden>
         <summary id="excluded-h"></summary>

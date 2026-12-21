@@ -5,7 +5,17 @@
      Everything below is transcribed from the project's public source file.
      null means the cited sources do not state it. */
 
-  var ND = "Not publicly disclosed";
+  var SU = window.SuiteUtils;
+  var ND = "Not stated in cited sources";
+
+  /* Status that depends on a dated effective date is derived at runtime from
+     today's date on the viewer's device (new Date() inside SU.daysUntil), so
+     the tracker badge, Status filter, matrix, CSV and print brief all switch
+     together on the day the date is reached. Nothing is hardcoded. */
+  var GENIUS_EFFECTIVE = "2027-01-18";
+  var ST_APPROACHING = "Approaching Effective Date", ST_REACHED = "Effective Date Reached";
+  function effectiveReached(iso) { var n = SU.daysUntil(iso); return n !== null && n <= 0; }
+  function statusFromEffective(iso) { return effectiveReached(iso) ? ST_REACHED : ST_APPROACHING; }
 
   // kind: official (regulator, standard-setter, industry body), issuer, secondary
   var SOURCES = {
@@ -62,9 +72,11 @@
   ];
 
   var JURISDICTIONS = ["Singapore", "Hong Kong", "Japan", "UAE", "United States"];
-  var STATUSES = ["In Force", "Consultation", "Approaching Effective Date"];
   var PILLARS = ["Licensing", "Reserves & MMF", "Redemption & Yield", "Distribution & Tax"];
-  var BADGE = { "In Force": "badge-live", "Consultation": "badge-consult", "Approaching Effective Date": "badge-upcoming" };
+  var BADGE = { "In Force": "badge-live", "Consultation": "badge-consult" };
+  BADGE[ST_APPROACHING] = "badge-upcoming";
+  BADGE[ST_REACHED] = "badge-live";
+  var TRAVEL_RULE_NOTE = "Travel Rule and sanctions screening: " + ND + ".";
 
   var REGIMES = [
     {
@@ -74,9 +86,9 @@
       reserves: "Segregated reserve assets", redemption: "Redemption at par",
       summary: "Consultation Paper P015-2026 proposes amendments to the Payment Services Act 2019 to put the single-currency stablecoin (SCS) framework into law. Only licensed issuers could label a token a “MAS-regulated stablecoin”. Stablecoins outside the framework stay regulated as Digital Payment Tokens.",
       entities: ["No issuer licensed under the proposed framework is named in the cited sources.", "Major Payment Institution licence holders (a separate, existing licence): Circle, Paxos Digital Singapore Pte. Ltd. and StraitsX."],
-      reserveDetail: "The proposal covers reserve asset segregation, prudential capital and disclosure. Eligible reserve assets and any money market fund treatment: not publicly disclosed in the cited sources.",
-      redemptionDetail: "Redemption at par. Treatment of yield: not publicly disclosed in the cited sources.",
-      distribution: null,
+      reserveDetail: "The proposal covers reserve asset segregation, prudential capital and disclosure. Eligible reserve assets and any money market fund treatment: not stated in cited sources.",
+      redemptionDetail: "Redemption at par. Treatment of yield: not stated in cited sources.",
+      distribution: null, aml: null,
       pillars: ["Licensing", "Reserves & MMF", "Redemption & Yield"],
       sources: ["mas", "sgRulebook", "rsm", "usyc", "usdg", "straitsx"]
     },
@@ -89,18 +101,20 @@
       entities: ["Anchorpoint Financial Limited (HKDAP): licensed 10 Apr 2026.", "The Hongkong and Shanghai Banking Corporation Limited (HSBC RedCoin): licensed 10 Apr 2026."],
       reserveDetail: null, redemptionDetail: null,
       distribution: "HKDAP opened to institutions in beta on 12 Aug 2026 and settled a ChinaAMC digital fund transaction in Sep 2026. HSBC RedCoin opened to retail users on PayMe on 23 Oct 2026.",
+      aml: "The HKMA supervises licensees under an AML guideline. The cited sources name the guideline but do not summarise its requirements.",
       pillars: ["Licensing", "Distribution & Tax"],
       sources: ["hkRulebook", "lawasia", "anchorpoint"]
     },
     {
       id: "jp-fsa", jurisdiction: "Japan", authority: "FSA", name: "Payment Services Act: Electronic Payment Instruments",
-      status: "In Force", keyDate: "18 Dec 2026", keyDateNote: "tax proposal",
+      status: "In Force", keyDate: null, keyDateNote: "Amended PSA in force; 18 Dec 2026 tax proposal",
       issue: "Banks, trust companies and registered fund transfer service providers",
       reserves: null, redemption: null,
       summary: "The amended Payment Services Act gives issuers three routes: banks, trust companies (through a specified trust beneficial interest, Art. 2(9)) and fund transfer service providers. The regime is live and expanding. In August 2026 the FSA set up a dedicated division for crypto-assets and stablecoins.",
-      entities: ["JPYC: registered as a Fund Transfer Service Provider on 18 Aug 2025, issuing since 27 Oct 2025.", "A Japanese trust bank issued the first trust-type yen stablecoin in June 2026. Its name is not publicly disclosed in the cited sources.", "Two exchanges are registered to distribute USDC, the second since August 2026."],
+      entities: ["JPYC: registered as a Fund Transfer Service Provider on 18 Aug 2025, issuing since 27 Oct 2025.", "A Japanese trust bank issued the first trust-type yen stablecoin in June 2026. Its name is not stated in cited sources.", "Two exchanges are registered to distribute USDC, the second since August 2026."],
       reserveDetail: null, redemptionDetail: null,
-      distribution: "USDC is distributed through registered exchanges. On 18 Dec 2026 the ruling parties proposed easing tax reporting rules for trust-type stablecoins so they can circulate openly on-chain. This is a proposal, not law.",
+      distribution: "USDC is distributed through registered exchanges. On 18 Dec 2026 the ruling parties proposed easing tax reporting rules for trust-type stablecoins so they can circulate openly on-chain. This is a proposal, not law. The date the amended Act came into force is not stated in cited sources, so no key date is shown.",
+      aml: null,
       pillars: ["Licensing", "Distribution & Tax"],
       sources: ["jpRoutes", "theblock", "achivx"]
     },
@@ -111,7 +125,7 @@
       reserves: null, redemption: null,
       summary: "The Central Bank of the UAE has sole authority over AED-pegged payment tokens, which only UAE licensees may issue. It also registers issuers of foreign-currency payment tokens used for UAE payments.",
       entities: null, reserveDetail: null, redemptionDetail: null,
-      distribution: "Foreign-currency payment tokens can be used for UAE payments through issuer registration with the CBUAE.",
+      distribution: "Foreign-currency payment tokens can be used for UAE payments through issuer registration with the CBUAE.", aml: null,
       pillars: ["Licensing", "Distribution & Tax"], sources: ["amlzone", "regalert"]
     },
     {
@@ -119,8 +133,8 @@
       status: "In Force", keyDate: null,
       issue: "Covers non-AED fiat-referenced tokens in Dubai, excluding the DIFC",
       reserves: null, redemption: null,
-      summary: "VARA’s rules cover tokens referenced to fiat currencies other than the dirham in Dubai, excluding the DIFC. AED-pegged issuance is reserved to the CBUAE.",
-      entities: null, reserveDetail: null, redemptionDetail: null, distribution: null,
+      summary: "VARA’s rules cover tokens referenced to fiat currencies other than the dirham in Dubai, excluding the DIFC. AED-pegged issuance is reserved to the CBUAE. DIFC / DFSA: not covered in cited sources, so this page does not say which rules apply in the DIFC.",
+      entities: null, reserveDetail: null, redemptionDetail: null, distribution: null, aml: null,
       pillars: ["Licensing"], sources: ["amlzone", "regalert"]
     },
     {
@@ -130,24 +144,30 @@
       reserves: null, redemption: null,
       summary: "The FSRA’s framework covers fiat-referenced tokens issued or used in Abu Dhabi Global Market, other than those pegged to the dirham. AED-pegged issuance is reserved to the CBUAE.",
       entities: null, reserveDetail: null, redemptionDetail: null,
-      distribution: "The framework reaches tokens used in ADGM, not only those issued there.",
+      distribution: "The framework reaches tokens used in ADGM, not only those issued there.", aml: null,
       pillars: ["Licensing", "Distribution & Tax"], sources: ["amlzone", "regalert"]
     },
     {
       id: "us-genius", jurisdiction: "United States", authority: "OCC, FDIC, Federal Reserve, NCUA", name: "GENIUS Act (Public Law 119-27)",
-      status: "Approaching Effective Date", keyDate: "18 Jan 2027", keyDateNote: "takes effect",
+      effective: GENIUS_EFFECTIVE, status: statusFromEffective(GENIUS_EFFECTIVE), keyDate: "18 Jan 2027",
+      keyDateNote: effectiveReached(GENIUS_EFFECTIVE) ? "took effect (date reported by secondary sources); verify current status" : "takes effect (date reported by secondary sources)",
       issue: "Holders of a federal or qualified state licence",
       reserves: "1:1 in cash, short-dated Treasuries, overnight repo or qualifying Treasury MMFs",
       redemption: "Redemption at par; limits on paying yield or interest",
-      summary: "Enacted on 18 July 2025. Under Section 20 the Act takes effect on the earlier of 18 months after enactment or 120 days after the primary federal regulators issue final rules. None of the four had issued a final rule by 2 Oct 2026, and the US Treasury confirmed 18 January 2027 as the effective date.",
+      summary: "Enacted on 18 July 2025. Under Section 20 the Act takes effect on the earlier of 18 months after enactment or 120 days after the primary federal regulators issue final rules. None of the four had issued a final rule by 2 Oct 2026. An effective date of 18 January 2027 is reported by secondary sources (RegWatch, Global Investor Daily); it is consistent with the 18-month arithmetic but is not confirmed here from a primary source.",
       entities: null,
       reserveDetail: "From 18 January 2027, 1:1 backing in high-quality liquid assets: cash, short-dated US Treasuries, and overnight repo or qualifying Treasury money market funds. Monthly reserve attestations are required.",
       redemptionDetail: "Redemption at par, with restrictions on paying yield or interest on payment stablecoins.",
-      distribution: null,
+      distribution: null, aml: null,
       pillars: ["Licensing", "Reserves & MMF", "Redemption & Yield"],
       sources: ["regwatch", "gid", "fdic", "fti"]
     }
   ];
+
+  // Status filter options come from the regimes' runtime statuses, in a fixed order.
+  var STATUSES = ["In Force", "Consultation", ST_APPROACHING, ST_REACHED].filter(function (st) {
+    return REGIMES.some(function (r) { return r.status === st; });
+  });
 
   // month:true means the source gives only a month; plotted mid-month as a hollow marker
   var EVENTS = [
@@ -163,7 +183,7 @@
     ["2026-10-02", "2 Oct 2026", "United States", "No final GENIUS Act rule from any of the four federal regulators by this date"],
     ["2026-10-23", "23 Oct 2026", "Hong Kong", "HSBC RedCoin launches for retail users on PayMe"],
     ["2026-12-18", "18 Dec 2026", "Japan", "Ruling parties propose easier tax reporting for trust-type stablecoins"],
-    ["2027-01-18", "18 Jan 2027", "United States", "GENIUS Act takes effect, including its reserve and MMF requirements"]
+    ["2027-01-18", "18 Jan 2027", "United States", "GENIUS Act takes effect, including its reserve and MMF requirements (date reported by secondary sources)"]
   ].map(function (e, i) { return { i: i, t: Date.parse(e[0]), label: e[1], place: e[2], text: e[3], month: !!e[4] }; });
 
   var CHARTS = [
@@ -231,9 +251,8 @@
   /* --------------------------------------------------------------- helpers */
 
   function $(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; });
-  }
+  // Escapes & < > " ' via the shared suite helper.
+  function esc(s) { return SU.escapeHtml(s); }
   function nd(v) { return v ? esc(v) : '<span class="undisclosed">' + ND + "</span>"; }
   function ndMaybe(v) { return v === ND ? nd(null) : esc(v); }
   function listOr(items, word) {
@@ -281,16 +300,17 @@
   var state = { jurisdiction: [], status: [], pillar: [], q: "", open: {}, event: null, chart: "enduser",
     role: "all", cl: "all", since: "", pins: [], cell: "" };
 
-  // Only stated facts are searchable, so "Not publicly disclosed" never creates a match.
+  // Only stated facts are searchable, so "Not stated in cited sources" never creates a match.
   var SEARCH_FIELDS = [
     ["regime name", function (r) { return r.name + " " + r.authority + " " + r.jurisdiction; }],
-    ["status", function (r) { return r.status + " " + (r.keyDate || ""); }],
+    ["status", function (r) { return r.status + " " + (r.keyDate || "") + " " + (r.keyDateNote || ""); }],
     ["who can issue", function (r) { return r.issue; }],
     ["summary", function (r) { return r.summary; }],
     ["entities", function (r) { return (r.entities || []).join(" "); }],
     ["reserves", function (r) { return (r.reserves || "") + " " + (r.reserveDetail || ""); }],
     ["redemption and yield", function (r) { return (r.redemption || "") + " " + (r.redemptionDetail || ""); }],
-    ["distribution and tax", function (r) { return r.distribution || ""; }]
+    ["distribution and tax", function (r) { return r.distribution || ""; }],
+    ["AML, Travel Rule and sanctions", function (r) { return r.aml || ""; }]
   ];
   function words(q) { return q.toLowerCase().split(/\s+/).filter(Boolean); }
 
@@ -336,13 +356,21 @@
       block("Reserve and MMF requirements", para(r.reserveDetail)) +
       block("Redemption and yield", para(r.redemptionDetail)) +
       block("Distribution and tax", para(r.distribution)) +
+      block("AML / Travel Rule / Sanctions", para(r.aml) + "<p>" + esc("Travel Rule and sanctions screening: ") + nd(null) + ".</p>") +
       "</div></div>";
   }
 
   function renderPills() {
+    var has = {
+      jurisdiction: function (r, v) { return r.jurisdiction === v; },
+      status: function (r, v) { return r.status === v; },
+      pillar: function (r, v) { return r.pillars.indexOf(v) > -1; }
+    };
     [["jurisdiction", JURISDICTIONS], ["status", STATUSES], ["pillar", PILLARS]].forEach(function (g) {
       document.querySelector('[data-gate="' + g[0] + '"]').innerHTML = g[1].map(function (v) {
-        return '<button type="button" class="filter-pill" aria-pressed="false" data-value="' + esc(v) + '">' + esc(v) + "</button>";
+        var n = REGIMES.filter(function (r) { return has[g[0]](r, v); }).length;
+        return '<button type="button" class="filter-pill" aria-pressed="false" data-value="' + esc(v) + '">' + esc(v) +
+          ' <span class="pill-count" aria-label="' + esc(plural(n, "regime")) + '">(' + n + ")</span></button>";
       }).join("");
     });
   }
@@ -369,7 +397,7 @@
         '<td role="cell" data-label="Who can issue"><span>' + esc(r.issue) + "</span></td>" +
         '<td role="cell" data-label="Reserves &amp; MMF"><span>' + nd(r.reserves) + "</span></td>" +
         '<td role="cell" data-label="Redemption &amp; yield"><span>' + nd(r.redemption) + "</span></td>" +
-        '<td role="cell" data-label="Key date" class="num"><span>' + (r.keyDate ? "<strong>" + esc(r.keyDate) + "</strong><br>" + esc(r.keyDateNote) : nd(null)) + "</span></td></tr>" +
+        '<td role="cell" data-label="Key date" class="num"><span>' + (r.keyDate ? "<strong>" + esc(r.keyDate) + "</strong><br>" + esc(r.keyDateNote) : nd(null) + (r.keyDateNote ? "<br><small>(" + esc(r.keyDateNote) + ")</small>" : "")) + "</span></td></tr>" +
         '<tr role="row" class="detail-row" id="detail-' + r.id + '"' + (open ? "" : " hidden") + '><td role="cell" colspan="6">' + detailHtml(r) + "</td></tr>";
     }).join("");
 
@@ -412,13 +440,21 @@
     box.classList.toggle("has-sel", !!sel);
     if (W) {
       var L = 120, R = 24, top = 12, lane = 40, H = top + lane * JURISDICTIONS.length + 28;
-      var t0 = Date.parse("2025-08-01"), t1 = Date.parse("2027-02-01");
+      // Axis runs from Aug 2025 to the month after the later of the last event
+      // and today (runtime new Date()), so it never stops short of "today".
+      var now = new Date(), todayT = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+      var lastT = Math.max(todayT, Math.max.apply(null, EVENTS.map(function (e) { return e.t; })));
+      var lastD = new Date(lastT), t0 = Date.UTC(2025, 7, 1);
+      var t1 = Date.UTC(lastD.getUTCFullYear(), lastD.getUTCMonth() + 1, 1);
+      if (t1 - lastT < 10 * 864e5) t1 = Date.UTC(lastD.getUTCFullYear(), lastD.getUTCMonth() + 2, 1);
+      var t1D = new Date(t1), months = (t1D.getUTCFullYear() - 2025) * 12 + t1D.getUTCMonth() - 7;
+      var stepM = Math.max(3, Math.ceil(months / 6 / 3) * 3);
       var x = function (t) { return L + (t - t0) / (t1 - t0) * (W - L - R); };
       var s = '<svg viewBox="0 0 ' + W + " " + H + '" height="' + H + '" role="group" aria-label="Milestones by jurisdiction and date">';
-      for (var m = 0; m <= 18; m += 3) {
+      for (var m = 0; m <= months; m += stepM) {
         var d = new Date(Date.UTC(2025, 7 + m, 1)), gx = x(+d).toFixed(1);
         s += '<line x1="' + gx + '" x2="' + gx + '" y1="' + top + '" y2="' + (H - 24) + '" stroke="#E4DDD0"/>' +
-          '<text x="' + gx + '" y="' + (H - 6) + '" text-anchor="' + (m === 18 ? "end" : m ? "middle" : "start") + '">' +
+          '<text x="' + gx + '" y="' + (H - 6) + '" text-anchor="' + (m + stepM > months && gx > W - R - 40 ? "end" : m ? "middle" : "start") + '">' +
           d.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }) + "</text>";
       }
       JURISDICTIONS.forEach(function (j, i) {
@@ -426,9 +462,9 @@
         s += '<text class="lane-name" x="0" y="' + (y + 4) + '">' + j + '</text><line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#CFC5B4"/>';
         if (j === "UAE") s += '<rect x="' + (L + 8) + '" y="' + (y - 9) + '" width="222" height="18" fill="#FFFFFF"/><text x="' + (L + 14) + '" y="' + (y + 4) + '">In force; no dated milestone in sources</text>';
       });
-      var ax = x(Date.parse("2026-12-21")).toFixed(1);
+      var ax = x(todayT).toFixed(1);
       s += '<line x1="' + ax + '" x2="' + ax + '" y1="' + top + '" y2="' + (H - 24) + '" stroke="#5A626A" stroke-width="1.5" stroke-dasharray="6 4"/>' +
-        '<text x="' + (ax - 6) + '" y="' + (top + 4) + '" text-anchor="end">As of 21 Dec 2026</text>';
+        '<text x="' + (ax - 6) + '" y="' + (top + 4) + '" text-anchor="end">As of ' + esc(SU.formatToday()) + "</text>";
       EVENTS.forEach(function (e) {
         var y = top + lane * JURISDICTIONS.indexOf(e.place) + lane / 2, cx = x(e.t).toFixed(1);
         s += '<g class="lane-dot' + (sel && sel.place === e.place ? " on" : "") + (sel === e ? " sel" : "") + '" data-event="' + e.i + '" tabindex="0" role="button" aria-pressed="' + (sel === e) +
@@ -524,7 +560,6 @@
      Every regime was last verified against the public source file on the
      date below. Freshness is judged at runtime against today's date. */
 
-  var SU = window.SuiteUtils;
   var LAST_VERIFIED = "2026-12-21";
   var TIER_RANK = { official: 3, issuer: 2, secondary: 1 };
   var TIER_LABEL = { official: "Official", issuer: "Issuer", secondary: "Secondary" };
@@ -548,8 +583,10 @@
   /* ==================================================== matrix: the data
      Five regimes x five institutional use cases. Each cell's status, line
      and detail restate only what research-sources.md records. s values:
-       allowed    : sources show the activity live with licensed or registered
-                    tokens and state no licence the user needs for it
+       live       : sources show the activity live with licensed or registered
+                    tokens and state no licence the user needs for it. This is
+                    an operational observation, not a legal conclusion that the
+                    activity is permitted.
        restricted : sources state a licence, registration, reservation or
                     restriction for the activity
        nd         : the cited sources are silent */
@@ -562,7 +599,7 @@
     { id: "yield", label: "Earn Yield / Tokenised MMF" }
   ];
   var CELL_STATUS = {
-    allowed: ["Allowed", "badge-live"],
+    live: ["Live with licensed tokens (no user licence stated in sources)", "badge-live"],
     restricted: ["Restricted / Licensed", "badge-adverse"],
     nd: [ND, "badge-neutral"]
   };
@@ -585,7 +622,7 @@
       licensing: "Proposed under Consultation Paper P015-2026: only licensed MAS-regulated stablecoin issuers may label tokens “MAS-regulated stablecoins”. Covers SGD or G10-pegged single-currency stablecoins issued in Singapore. Stablecoins outside the framework remain regulated as Digital Payment Tokens.",
       reserves: "Proposed: reserve asset segregation, with prudential capital and disclosure rules. Eligible reserve asset list: " + ND + ".",
       redemption: "Proposed: redemption at par. Yield treatment: " + ND + ".",
-      distribution: ND,
+      distribution: ND, aml: null,
       dates: [["Consultation Paper P015-2026 published", "2026-09-01"]],
       datesNote: "Effective date of the amendments: " + ND + ".",
       cells: {
@@ -603,11 +640,12 @@
       reserves: ND,
       redemption: ND,
       distribution: "Anchorpoint began institutional Beta Access to HKDAP on 12 Aug 2026; HSBC RedCoin launched for retail users on PayMe on 23 Oct 2026. Tax treatment: " + ND + ".",
+      aml: "The HKMA supervises licensees under an AML guideline; the cited sources do not summarise its requirements.",
       dates: [["Ordinance in force", "2025-08-01"], ["First two issuer licences", "2026-04-10"]],
       datesNote: "",
       cells: {
         hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "", ["hkRulebook"]),
-        pay: cell("allowed", "Live with licensed coins: HKDAP fund settlement (Sep 2026) and HSBC RedCoin on PayMe (23 Oct 2026).", "HKDAP, issued by HKMA licensee Anchorpoint, settled Hong Kong’s first digital fund investment with ChinaAMC, OSL HK and Standard Chartered in September 2026 (announced 18 Sep 2026). HSBC RedCoin opened to retail users on PayMe on 23 Oct 2026. The cited sources state no separate licence for the payer.", ["anchorpoint", "hkRulebook"]),
+        pay: cell("live", "HKDAP fund settlement (Sep 2026) and HSBC RedCoin on PayMe (23 Oct 2026).", "HKDAP, issued by HKMA licensee Anchorpoint, settled Hong Kong’s first digital fund investment with ChinaAMC, OSL HK and Standard Chartered in September 2026 (announced 18 Sep 2026). HSBC RedCoin opened to retail users on PayMe on 23 Oct 2026. The cited sources state no separate licence for the payer, and say nothing on other limits for users. This records what is live; it is not a legal conclusion that any user may pay or settle with these coins.", ["anchorpoint", "hkRulebook"]),
         distribute: cell("nd", "Rules for third-party distributors are not stated.", "Licensed issuers are distributing their own coins: HKDAP to institutions in Beta Access from 12 Aug 2026, and HSBC RedCoin to retail users from 23 Oct 2026. The cited sources do not set out rules for anyone else offering them.", ["hkRulebook"]),
         issue: cell("restricted", "HKMA licence required to issue in Hong Kong, or HKD-referenced coins anywhere.", "The Stablecoins Ordinance has been in force since 1 Aug 2025. The first two licences went to Anchorpoint Financial Limited and The Hongkong and Shanghai Banking Corporation Limited on 10 Apr 2026, and the HKMA has said the total will remain “very limited”.", ["hkRulebook", "lawasia"]),
         yield: cell("restricted", "Tokenised MMF available as an SFC-authorised fund; stablecoin yield rules not stated.", "The ChinaAMC HKD Digital Money Market Fund (SFC-authorised, launched 28 Feb 2025, Standard Chartered as tokenisation agent and custodian) opened to 24/7 regulated retail trading on PantherTrade on 26 Oct 2026. The cited sources do not say whether a stablecoin itself may pay yield.", ["ledger", "catalyx"])
@@ -619,59 +657,58 @@
       licensing: "Amended Payment Services Act (Electronic Payment Instruments) with three issuer routes: banks, trust companies (specified trust beneficial interest, Art. 2(9)) and fund transfer service providers. JPYC was registered as a Fund Transfer Service Provider on 18 Aug 2025.",
       reserves: ND,
       redemption: ND,
-      distribution: "USDC is distributed through registered exchanges; a second exchange was registered in Aug 2026. On 18 Dec 2026 the ruling parties proposed easing tax reporting rules for trust-type stablecoins to enable open on-chain circulation (a proposal, not law).",
+      distribution: "USDC is distributed through registered exchanges; a second exchange was registered in Aug 2026. On 18 Dec 2026 the ruling parties proposed easing tax reporting rules for trust-type stablecoins to enable open on-chain circulation (a proposal, not law).", aml: null,
       dates: [["JPYC registered", "2025-08-18"], ["JPYC begins issuing", "2025-10-27"], ["Tax reporting proposal", "2026-12-18"]],
       datesNote: "Effective date of the amended Act: " + ND + ".",
       cells: {
         hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "Related context: on 18 Dec 2026 the ruling parties proposed easing tax reporting for trust-type stablecoins so they can circulate openly on-chain. This is a proposal, not law.", ["theblock"]),
         pay: cell("nd", "Payment and settlement rules for users are not stated.", "The regime treats these tokens as Electronic Payment Instruments, but the cited sources do not set out rules for users who pay or settle with them. The 18 Dec 2026 tax reporting proposal for trust-type coins is a proposal, not law.", ["jpRoutes", "theblock"]),
         distribute: cell("restricted", "Distributed through registered exchanges; a second was registered for USDC in Aug 2026.", "In August 2026 a second exchange was registered to distribute USDC, and the FSA set up a dedicated division for crypto-assets and stablecoins.", ["jpRoutes", "achivx"]),
-        issue: cell("restricted", "Three routes only: banks, trust companies and registered fund transfer service providers.", "JPYC registered as a Fund Transfer Service Provider on 18 Aug 2025 and began issuing on 27 Oct 2025. A Japanese trust bank issued the first trust-type yen stablecoin in June 2026; its name is " + ND.toLowerCase() + " in the cited sources.", ["jpRoutes"]),
+        issue: cell("restricted", "Three routes only: banks, trust companies and registered fund transfer service providers.", "JPYC registered as a Fund Transfer Service Provider on 18 Aug 2025 and began issuing on 27 Oct 2025. A Japanese trust bank issued the first trust-type yen stablecoin in June 2026; its name is " + ND.toLowerCase() + ".", ["jpRoutes"]),
         yield: cell("nd", "The cited sources state no yield or tokenised MMF rules.", "", ["jpRoutes"])
       }
     },
     {
       id: "ae", name: "UAE (CBUAE / VARA / ADGM)", jurisdiction: "UAE", trackerIds: ["ae-cbuae", "ae-vara", "ae-adgm"], status: "In Force",
       lastVerified: LAST_VERIFIED, sources: ["amlzone", "regalert"],
-      licensing: "Three regimes. CBUAE: sole authority for AED-pegged payment tokens (UAE licensees only) and registers foreign-currency payment token issuers for UAE payments. VARA: fiat-referenced virtual assets other than AED in Dubai, excluding the DIFC. ADGM (FSRA): non-AED fiat-referenced tokens issued or used in ADGM.",
+      licensing: "Three regimes. CBUAE: sole authority for AED-pegged payment tokens (UAE licensees only) and registers foreign-currency payment token issuers for UAE payments. VARA: fiat-referenced virtual assets other than AED in Dubai, excluding the DIFC. ADGM (FSRA): non-AED fiat-referenced tokens issued or used in ADGM. DIFC / DFSA: not covered in cited sources.",
       reserves: ND,
       redemption: ND,
-      distribution: "Foreign-currency payment tokens can be used for UAE payments once the issuer registers with the CBUAE. The ADGM framework reaches tokens used in ADGM, not only those issued there. Tax treatment: " + ND + ".",
+      distribution: "Foreign-currency payment tokens can be used for UAE payments once the issuer registers with the CBUAE. The ADGM framework reaches tokens used in ADGM, not only those issued there. Tax treatment: " + ND + ".", aml: null,
       dates: [],
       datesNote: "All three regimes are in force. Their effective dates: " + ND + ".",
       cells: {
         hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "", ["amlzone"]),
         pay: cell("restricted", "Foreign-currency token issuers must register with the CBUAE for UAE payments.", "Under the CBUAE Payment Token Services Regulation, issuers of foreign-currency payment tokens register with the CBUAE before their tokens are used for payments in the UAE.", ["amlzone", "regalert"]),
         distribute: cell("nd", "Rules for offering stablecoins to clients are not stated.", "The cited sources say which regime covers which token (VARA in Dubai outside the DIFC; FSRA for tokens issued or used in ADGM) but do not set out distribution rules.", ["amlzone", "regalert"]),
-        issue: cell("restricted", "AED-pegged issuance reserved to CBUAE licensees; non-AED under VARA or FSRA.", "The UAE splits jurisdiction strictly: AED-pegged payment tokens may be issued only by UAE licensees under the CBUAE, while tokens referenced to other fiat currencies fall under VARA (Dubai, excluding DIFC) or the FSRA (ADGM).", ["amlzone", "regalert"]),
+        issue: cell("restricted", "AED-pegged issuance reserved to CBUAE licensees; non-AED under VARA or FSRA.", "The UAE splits jurisdiction strictly: AED-pegged payment tokens may be issued only by UAE licensees under the CBUAE, while tokens referenced to other fiat currencies fall under VARA (Dubai, excluding DIFC) or the FSRA (ADGM). DIFC / DFSA: not covered in cited sources.", ["amlzone", "regalert"]),
         yield: cell("nd", "The cited sources state no yield or tokenised MMF rules.", "", ["amlzone"])
       }
     },
     {
-      id: "us", name: "US (GENIUS Act)", jurisdiction: "United States", trackerIds: ["us-genius"], status: "Approaching Effective Date",
-      effective: "2027-01-18",
+      id: "us", name: "US (GENIUS Act)", jurisdiction: "United States", trackerIds: ["us-genius"], status: statusFromEffective(GENIUS_EFFECTIVE),
+      effective: GENIUS_EFFECTIVE,
       lastVerified: LAST_VERIFIED, sources: ["regwatch", "gid", "fdic", "fti"],
       licensing: "Federal or qualified state licence required to issue payment stablecoins in the US from 18 Jan 2027. Primary federal regulators: OCC, FDIC, Federal Reserve and NCUA.",
       reserves: "1:1 backing in high-quality liquid assets: cash, short-dated US Treasuries, overnight repo and qualifying Treasury money market fund rules. Monthly reserve attestations.",
       redemption: "Redemption at par; restrictions on paying yield or interest on payment stablecoins.",
-      distribution: ND,
+      distribution: ND, aml: null,
       dates: [["Enacted (Public Law 119-27)", "2025-07-18"], ["No final rule from any of the four regulators by", "2026-10-02"], ["Takes effect", "2027-01-18"]],
-      datesNote: "Section 20: effective on the earlier of 18 months after enactment or 120 days after final rules; US Treasury confirmed 18 Jan 2027.",
+      datesNote: "Section 20: effective on the earlier of 18 months after enactment or 120 days after final rules; 18 Jan 2027 reported by secondary sources" + (effectiveReached(GENIUS_EFFECTIVE) ? "; date reached, verify current status with the regulators." : "."),
       cells: {
         hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "", ["regwatch"]),
         pay: cell("nd", "Payment and settlement rules for users are not stated.", "The cited sources describe issuer licensing, reserves, redemption and yield. They do not set out rules for businesses that pay or settle with payment stablecoins.", ["regwatch", "fti"]),
         distribute: cell("nd", "Rules for offering stablecoins to clients are not stated.", "", ["regwatch"]),
-        issue: cell("restricted", "Federal or qualified state licence required to issue from 18 Jan 2027.", "Enacted 18 Jul 2025. Under Section 20 the Act takes effect on the earlier of 18 months after enactment or 120 days after final rules. No final rule had been issued by 2 Oct 2026, and the US Treasury confirmed 18 Jan 2027 as the effective date.", ["regwatch", "gid", "fdic"]),
+        issue: cell("restricted", "Federal or qualified state licence required to issue from 18 Jan 2027.", "Enacted 18 Jul 2025. Under Section 20 the Act takes effect on the earlier of 18 months after enactment or 120 days after final rules. No final rule had been issued by 2 Oct 2026; an 18 Jan 2027 effective date is reported by secondary sources.", ["regwatch", "gid", "fdic"]),
         yield: cell("restricted", "Yield and interest restricted on payment stablecoins; qualifying Treasury MMF rules apply to reserves.", "From 18 Jan 2027 payment stablecoins need 1:1 backing in cash, short-dated US Treasuries, overnight repo and qualifying Treasury money market funds, with monthly attestations, redemption at par and restrictions on paying yield or interest.", ["regwatch", "fti", "fdic"])
       }
     }
   ];
   function matrixById(id) { return MATRIX.filter(function (m) { return m.id === id; })[0]; }
 
-  function regimeStatusLabel(m) {
-    if (m.effective && SU.daysUntil(m.effective) !== null && SU.daysUntil(m.effective) <= 0) return "Effective date reached (verify current status)";
-    return m.status;
-  }
+  // Same runtime helper as the tracker's REGIMES status, so the two never disagree.
+  function regimeStatusLabel(m) { return m.effective ? statusFromEffective(m.effective) : m.status; }
+  function amlText(m) { return (m.aml ? m.aml + " " : "") + TRAVEL_RULE_NOTE; }
   function datesText(m) {
     var parts = m.dates.map(function (d) {
       var n = SU.daysUntil(d[1]);
@@ -698,14 +735,14 @@
     { date: "2026-09-01", regime: "sg", type: "rule", text: "MAS publishes Consultation Paper P015-2026 on Payment Services Act amendments for the MAS-SCS framework.", src: "mas" },
     { date: "2026-09-18", regime: "hk", type: "market", text: "Announced: ChinaAMC completes Hong Kong’s first digital fund investment settled in HKDAP (with OSL HK and Standard Chartered).", src: "anchorpoint" },
     { date: "2026-09-23", regime: "jp", type: "source", text: "Cited guide to Japan’s three stablecoin issuer routes published.", src: "jpRoutes" },
-    { date: "2026-10-02", regime: "us", type: "rule", text: "No final GENIUS Act rule from the OCC, FDIC, Federal Reserve or NCUA; US Treasury confirms 18 Jan 2027 as the effective date.", src: "regwatch" },
+    { date: "2026-10-02", regime: "us", type: "rule", text: "No final GENIUS Act rule from the OCC, FDIC, Federal Reserve or NCUA; an 18 Jan 2027 effective date is reported by secondary sources.", src: "regwatch" },
     { date: "2026-10-23", regime: "hk", type: "market", text: "HSBC RedCoin launches for retail users on PayMe.", src: "hkRulebook" },
     { date: "2026-10-26", regime: "hk", type: "market", text: "ChinaAMC HKD Digital Money Market Fund opens to 24/7 regulated retail trading on PantherTrade.", src: "ledger" },
     { date: "2026-11", regime: "jp", type: "source", text: "Cited overview of Japan’s Payment Services Act register published.", src: "achivx" },
     { date: "2026-11-26", regime: "ae", type: "source", text: "Cited UAE stablecoin licensing guide updated. It records the CBUAE, VARA and ADGM regimes as in force, with AED-pegged issuance reserved to the CBUAE.", src: "amlzone" },
     { date: "2026-12-15", regime: "hk", type: "source", text: "Cited Stablecoin Rulebook page on Hong Kong’s first licences updated.", src: "hkRulebook" },
     { date: "2026-12-18", regime: "jp", type: "rule", text: "Ruling parties propose easing tax reporting rules for trust-type stablecoins to enable open on-chain circulation (proposal, not law).", src: "theblock" },
-    { date: "2027-01-18", regime: "us", type: "deadline", text: "GENIUS Act takes effect: federal or qualified state licence needed to issue payment stablecoins in the US.", src: "gid" }
+    { date: "2027-01-18", regime: "us", type: "deadline", text: "GENIUS Act takes effect (date reported by secondary sources): federal or qualified state licence needed to issue payment stablecoins in the US.", src: "gid" }
   ];
   var TYPE_LABEL = { rule: "Rule / licence", market: "Market / licensee", source: "Source update", deadline: "Deadline" };
   var CL_WINDOWS = ["all", "30", "90", "sep2026", "custom"];
@@ -781,7 +818,7 @@
       var pinned = state.pins.indexOf(m.id) > -1;
       return "<tr>" +
         '<th scope="row" class="mx-regime"><div class="mx-name">' + esc(m.name) + "</div>" +
-        '<div class="mx-status"><span class="badge ' + (BADGE[m.status] || "badge-neutral") + '">' + esc(regimeStatusLabel(m)) + "</span>" +
+        '<div class="mx-status"><span class="badge ' + (BADGE[regimeStatusLabel(m)] || "badge-neutral") + '">' + esc(regimeStatusLabel(m)) + "</span>" +
         (m.effective && SU.daysUntil(m.effective) >= 0 ? ' <span class="countdown">' + esc(SU.formatCountdown(m.effective)) + "</span>" : "") + "</div>" +
         provenanceHtml(m.sources, m.lastVerified) +
         '<button type="button" class="pin-btn no-print" data-pin="' + m.id + '" aria-pressed="' + pinned + '"' +
@@ -827,6 +864,7 @@
     ["Reserve assets", function (m) { return m.reserves; }],
     ["Redemption & yield rules", function (m) { return m.redemption; }],
     ["Distribution / tax notes", function (m) { return m.distribution; }],
+    ["AML / Travel Rule / Sanctions", amlText],
     ["Key effective dates", datesText],
     ["Source tier / last verified", function (m) { return TIER_LABEL[bestTier(m.sources)] + " · " + m.lastVerified + (SU.isStale(m.lastVerified, 30) ? " · Verify freshness" : ""); }]
   ];
@@ -995,7 +1033,7 @@
       var row = {
         regime: m.name, jurisdiction: m.jurisdiction, status: regimeStatusLabel(m),
         lens: roleById(state.role).cols.map(function (c) { return USE_CASES.filter(function (u) { return u.id === c; })[0].label; }).join("; ") || "All Roles (none highlighted)",
-        licensing: m.licensing, reserves: m.reserves, redemption: m.redemption, distribution: m.distribution,
+        licensing: m.licensing, reserves: m.reserves, redemption: m.redemption, distribution: m.distribution, aml: amlText(m),
         dates: datesText(m), tier: TIER_LABEL[bestTier(m.sources)], verified: m.lastVerified, freshness: freshnessText(m.lastVerified),
         urls: m.sources.map(function (k) { return SOURCES[k][3]; }).join(" | ")
       };
@@ -1009,6 +1047,7 @@
         { key: "lens", label: "Role lens highlighted use cases" },
         { key: "licensing", label: "Issuer licensing" }, { key: "reserves", label: "Reserve assets" },
         { key: "redemption", label: "Redemption & yield" }, { key: "distribution", label: "Distribution / tax notes" },
+        { key: "aml", label: "AML / Travel Rule / Sanctions" },
         { key: "dates", label: "Key dates" }, { key: "tier", label: "Source tier" },
         { key: "verified", label: "Last verified" }, { key: "freshness", label: "Freshness" }, { key: "urls", label: "Source URLs" }
       ]);
@@ -1023,7 +1062,7 @@
       title: "APAC & US Stablecoin Regulatory Brief",
       subtitle: "Regime × use-case applicability, regulatory changelog and live deadlines across MAS, HKMA, Japan FSA, UAE and the US GENIUS Act.",
       filters: filterSummary(),
-      scope: "Statuses restate only what the cited public sources say; “Not publicly disclosed” means those sources are silent, not that no rule exists. Sources last verified " + SU.formatDate(LAST_VERIFIED) + ". Countdowns are computed on the print date. Not legal, regulatory or investment advice.",
+      scope: "Statuses restate only what the cited public sources say; “Not stated in cited sources” means those sources are silent, not that no rule exists; “Live with licensed tokens (no user licence stated in sources)” records live activity, not a legal conclusion that it is permitted. DIFC / DFSA and AML / Travel Rule / sanctions rules are not covered in the cited sources beyond the notes shown. Sources last verified " + SU.formatDate(LAST_VERIFIED) + ". Countdowns are computed on the print date. Not legal, regulatory or investment advice.",
       source: "Sources: public regulator, issuer and secondary publications listed under Sources and methodology"
     });
     log("printed", state.pins.slice());
@@ -1168,6 +1207,7 @@
     log("shared link", "");
   });
 
+  $("as-of").textContent = "Sources verified " + SU.formatDate(LAST_VERIFIED) + " · As of " + SU.formatToday();
   restoreFromUrl();
   renderPills();
   renderStatic();
