@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APAC Stablecoin &amp; Payments Regulatory Tracker</title>
+<meta name="description" content="Stablecoin rules in Singapore, Hong Kong, Japan, the UAE and the US, with APAC stablecoin volume under three published methodologies. As of 21 Dec 2026.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230F6B66'/%3E%3Cpath d='M4 5h8M4 8h8M4 11h5' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<a class="skip-link" href="#tracker">Skip to the tracker</a>
+<div class="page-shell">
+
+  <header>
+    <div class="masthead">
+      <div>
+        <h1>APAC Stablecoin &amp; Payments Regulatory Tracker</h1>
+        <p class="standfirst">Who may issue, what must back the token, and when the rules bite, across Singapore, Hong Kong, Japan, the UAE and the United States. Includes the APAC Stablecoin Volume Tracker.</p>
+      </div>
+      <span class="meta-pill">As of 21 Dec 2026</span>
+    </div>
+    <nav class="page-nav" aria-label="On this page">
+      <a href="#tracker">Regulatory tracker</a>
+      <a href="#timeline">Milestones</a>
+      <a href="#volumes">Volume tracker</a>
+      <a href="#sources">Sources</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Jurisdictions tracked</div>
+        <div class="kpi-value">5</div>
+        <div class="kpi-sub">Seven regimes, because the UAE runs three</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Next major deadline</div>
+        <div class="kpi-value">18 Jan 2027</div>
+        <div class="kpi-sub">US GENIUS Act takes effect, 28 days after this page’s as-of date</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">APAC share of genuine stablecoin payments</div>
+        <div class="kpi-value">~$245B <span class="kpi-second">/ 62.8%</span></div>
+        <div class="kpi-sub">Of ~$390B annualised, Dec 2025. McKinsey &amp; Artemis Analytics</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Global stablecoin supply</div>
+        <div class="kpi-value">$281.09B</div>
+        <div class="kpi-sub">DefiLlama snapshot, 20 Dec 2026</div>
+      </div>
+    </div>
+
+    <section class="section" id="tracker" aria-labelledby="tracker-h">
+      <div class="section-head"><h2 id="tracker-h">Regulatory tracker</h2></div>
+
+      <div class="card filters" role="search" aria-label="Filter regimes">
+        <div class="filter-row" role="group" aria-labelledby="fl-j"><span class="filter-label" id="fl-j">Jurisdiction</span><div class="filter-group" data-gate="jurisdiction"></div></div>
+        <div class="filter-row" role="group" aria-labelledby="fl-s"><span class="filter-label" id="fl-s">Status</span><div class="filter-group" data-gate="status"></div></div>
+        <div class="filter-row" role="group" aria-labelledby="fl-p"><span class="filter-label" id="fl-p">Pillar</span><div class="filter-group" data-gate="pillar"></div></div>
+        <div class="filter-row">
+          <label class="filter-label" for="q">Keyword</label>
+          <div class="filter-group search-group">
+            <input class="search-input" id="q" type="search" autocomplete="off" placeholder="e.g. trust bank, HSBC, repo">
+            <button type="button" class="text-button" id="reset" hidden>Clear all filters</button>
+          </div>
+        </div>
+        <p class="match-summary" id="summary" role="status"></p>
+      </div>
+
+      <div class="card card-flush" id="table-card">
+        <table class="data-table reg-table" role="table" aria-label="Stablecoin regimes compared">
+          <thead role="rowgroup"><tr role="row">
+            <th role="columnheader" scope="col">Regime</th>
+            <th role="columnheader" scope="col">Status</th>
+            <th role="columnheader" scope="col">Who can issue</th>
+            <th role="columnheader" scope="col">Reserves &amp; MMF</th>
+            <th role="columnheader" scope="col">Redemption &amp; yield</th>
+            <th role="columnheader" scope="col" class="num">Key date</th>
+          </tr></thead>
+          <tbody id="rows" role="rowgroup"></tbody>
+        </table>
+        <div class="empty-state" id="empty" hidden></div>
+      </div>
+      <p class="table-note">“Not publicly disclosed” means the sources cited on this page do not state it. It does not mean the regulator has no rule, so check the regulator’s own text before relying on it.</p>
+
+      <details class="excluded" id="excluded" hidden>
+        <summary id="excluded-h"></summary>
+        <ul id="excluded-list"></ul>
+      </details>
+    </section>
+
+    <section class="section" id="timeline" aria-labelledby="timeline-h">
+      <div class="section-head">
+        <h2 id="timeline-h">Regulatory milestones, 1 Aug 2025 to 18 Jan 2027</h2>
+      </div>
+      <div class="card">
+        <p class="hint">Select a milestone to highlight its jurisdiction here and in the tracker above.</p>
+        <div class="lanes" id="lanes"></div>
+        <div class="timeline-state" id="tl-state" role="status"></div>
+        <ol class="milestones" id="milestones"></ol>
+        <p class="table-note">The cited sources give no dated milestone for the UAE in this period; all three of its regimes are recorded as in force.</p>
+      </div>
+    </section>
+
+    <section class="section" id="volumes" aria-labelledby="volumes-h">
+      <div class="section-head"><h2 id="volumes-h">APAC Stablecoin Volume Tracker</h2></div>
+      <p class="standfirst section-intro">Published stablecoin volumes run from $390 billion to $10.2 trillion because they count different things over different periods. Choose a measure to see what it covers.</p>
+
+      <div class="card">
+        <div class="filter-group chart-toggle" id="chart-toggle" role="group" aria-label="Volume measure"></div>
+        <div class="chart-layout">
+          <div>
+            <h3 id="chart-title"></h3>
+            <p class="chart-sub" id="chart-sub"></p>
+            <div id="chart" class="chart"></div>
+          </div>
+          <div class="chart-notes" id="chart-notes"></div>
+        </div>
+      </div>
+
+      <h3 class="table-title">The three measures side by side</h3>
+      <div class="card card-flush"><div class="table-wrap" tabindex="0" role="region" aria-label="The three volume measures side by side">
+        <table class="data-table"><thead><tr>
+          <th scope="col">Measure</th><th scope="col" class="num">Global volume</th><th scope="col">Period</th><th scope="col" class="num">APAC share</th><th scope="col">What it counts</th><th scope="col">Source</th>
+        </tr></thead><tbody id="measures"></tbody></table>
+      </div></div>
+
+      <h3 class="table-title">APAC payment and remittance flows, and stablecoin supply</h3>
+      <div class="card card-flush"><div class="table-wrap" tabindex="0" role="region" aria-label="APAC flows and stablecoin supply">
+        <table class="data-table flows"><thead><tr>
+          <th scope="col">Measure</th><th scope="col" class="num">Value</th><th scope="col">Period or as-of date</th><th scope="col">Published by</th><th scope="col">Source</th>
+        </tr></thead><tbody id="flows"></tbody></table>
+      </div></div>
+      <p class="table-note">The two India figures are different measures (inward remittances, then net private transfers), so the gap between them is not a growth rate. The two market-cap figures come from different compilations and are not a like-for-like series either.</p>
+    </section>
+  </main>
+
+  <footer class="source-footer" id="sources">
+    <h2>Sources and methodology</h2>
+    <p>Every figure and date here comes from the public sources below, retrieved on 21 Dec 2026. Many are secondary: industry guides, press and data aggregators. Those published by a regulator, standard-setter or industry body are marked “Official”, and those published by the company concerned are marked “Issuer”.</p>
+    <p><strong>How filtering works.</strong> Each filter is a pass or fail test. A regime must pass every filter you set; within one filter, matching any selected option is enough. Nothing is scored, weighted or ranked. A regime carries a pillar only where a cited source describes a provision under it.</p>
+    <p><strong>Volume figures.</strong> Percentages marked “derived” are calculated here from the published dollar amounts. No regional split is inferred where the publisher does not give one.</p>
+    <div id="source-groups"></div>
+    <details class="log" id="log">
+      <summary>Activity log on this device</summary>
+      <p>This page records which regimes were shown, filtered out or opened. The log stays in this browser’s local storage, holds the latest 200 entries and is never sent anywhere.</p>
+      <p id="log-count"></p>
+      <ol id="log-list"></ol>
+      <button type="button" class="text-button" id="log-clear">Clear log</button>
+    </details>
+    <p class="disclaimer">Public information only. Not legal, regulatory or investment advice.</p>
+  </footer>
+</div>
+<div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+<noscript><p class="page-shell">This page needs JavaScript to show the tracker, timeline and charts.</p></noscript>
+<script src="./app.js"></script>
+</body>
+</html>
