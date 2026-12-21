@@ -22,7 +22,9 @@
       <span class="meta-pill">As of 21 Dec 2026</span>
     </div>
     <nav class="page-nav" aria-label="On this page">
+      <a href="#matrix">Use-case matrix</a>
       <a href="#tracker">Regulatory tracker</a>
+      <a href="#changelog">Changelog &amp; deadlines</a>
       <a href="#timeline">Milestones</a>
       <a href="#volumes">Volume tracker</a>
       <a href="#sources">Sources</a>
@@ -38,8 +40,8 @@
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Next major deadline</div>
-        <div class="kpi-value">18 Jan 2027</div>
-        <div class="kpi-sub">US GENIUS Act takes effect, 28 days after this page’s as-of date</div>
+        <div class="kpi-value" id="kpi-deadline">Not publicly disclosed</div>
+        <div class="kpi-sub" id="kpi-deadline-sub">No upcoming dated deadline in the cited sources</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">APAC share of genuine stablecoin payments</div>
@@ -53,9 +55,16 @@
       </div>
     </div>
 
-    <section class="section" id="tracker" aria-labelledby="tracker-h">
-      <div class="section-head"><h2 id="tracker-h">Regulatory tracker</h2></div>
-
+    <section class="section" id="filter-section" aria-labelledby="filter-h">
+      <div class="section-head">
+        <h2 id="filter-h">Filter regimes</h2>
+        <div class="toolbar no-print" role="toolbar" aria-label="Export and share">
+          <button type="button" class="filter-pill" id="btn-csv">Export CSV</button>
+          <button type="button" class="filter-pill" id="btn-print">Print A4 Brief</button>
+          <button type="button" class="filter-pill" id="btn-share">Copy share link</button>
+        </div>
+      </div>
+      <p class="hint">These filters are pass or fail tests. They apply to the use-case matrix, the regulatory tracker, the changelog and the CSV export.</p>
       <div class="card filters" role="search" aria-label="Filter regimes">
         <div class="filter-row" role="group" aria-labelledby="fl-j"><span class="filter-label" id="fl-j">Jurisdiction</span><div class="filter-group" data-gate="jurisdiction"></div></div>
         <div class="filter-row" role="group" aria-labelledby="fl-s"><span class="filter-label" id="fl-s">Status</span><div class="filter-group" data-gate="status"></div></div>
@@ -69,6 +78,43 @@
         </div>
         <p class="match-summary" id="summary" role="status"></p>
       </div>
+
+    </section>
+
+    <section class="section" id="matrix" aria-labelledby="matrix-h">
+      <div class="section-head">
+        <h2 id="matrix-h">Regime × use-case applicability matrix</h2>
+      </div>
+      <div class="card lens-card">
+        <div class="filter-row" role="group" aria-labelledby="fl-role"><span class="filter-label" id="fl-role">Role lens</span><div class="filter-group" id="role-lens"></div></div>
+        <p class="lens-why" id="lens-why" role="status"></p>
+      </div>
+      <div class="card card-flush matrix-card">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Regime by use-case applicability matrix">
+          <table class="data-table matrix-table">
+            <caption id="mx-caption"></caption>
+            <thead><tr id="mx-head"></tr></thead>
+            <tbody id="mx-rows"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="mx-empty" hidden>No regime passes every filter. Clear a filter above to see the matrix.</div>
+      </div>
+      <div class="card mx-inspect" id="mx-inspect" aria-live="polite">
+        <p class="hint">Select any cell to inspect the full rationale and every cited source.</p>
+      </div>
+      <div class="methodology-note">
+        <h3>How to read the matrix</h3>
+        <ul>
+          <li><strong>Allowed</strong>: the cited sources show this activity already happening under the regime with licensed or registered tokens, and state no licence the user needs for it.</li>
+          <li><strong>Restricted / Licensed</strong>: the cited sources state a licence, registration, reservation or restriction for this activity. Proposals still in consultation are labelled “Proposed”.</li>
+          <li><strong>Not publicly disclosed</strong>: the cited sources say nothing on it. That does not mean no rule exists; check the regulator’s own text.</li>
+          <li>Regimes are listed in a fixed order. Nothing is scored, weighted or ranked. The role lens only highlights columns; it never hides or reorders anything.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="tracker" aria-labelledby="tracker-h">
+      <div class="section-head"><h2 id="tracker-h">Regulatory tracker</h2></div>
 
       <div class="card card-flush" id="table-card">
         <table class="data-table reg-table" role="table" aria-label="Stablecoin regimes compared">
@@ -90,6 +136,26 @@
         <summary id="excluded-h"></summary>
         <ul id="excluded-list"></ul>
       </details>
+    </section>
+
+    <section class="section" id="changelog" aria-labelledby="changelog-h">
+      <div class="section-head"><h2 id="changelog-h">Regulatory changelog &amp; live deadlines</h2></div>
+      <div class="deadline-grid" id="deadlines" aria-live="polite"></div>
+      <div class="card">
+        <div class="filter-row" role="group" aria-labelledby="fl-cl"><span class="filter-label" id="fl-cl">Changed since</span>
+          <div class="filter-group" id="cl-window">
+            <button type="button" class="filter-pill" data-cl="all">All</button>
+            <button type="button" class="filter-pill" data-cl="30">Last 30 days</button>
+            <button type="button" class="filter-pill" data-cl="90">Last 90 days</button>
+            <button type="button" class="filter-pill" data-cl="sep2026">Since Sep 2026</button>
+            <button type="button" class="filter-pill" data-cl="custom">Custom date</button>
+            <label class="custom-date" id="cl-custom-wrap" hidden><span class="visually-hidden">Changed since date</span><input type="date" class="search-input" id="cl-since"></label>
+          </div>
+        </div>
+        <p class="match-summary" id="cl-summary" role="status"></p>
+        <ol class="changelog" id="cl-list"></ol>
+        <p class="table-note">Windows are counted back from today’s date on your device, and scheduled dates after today always stay in view. Entries the source dates to a month only are matched on the last day of that month. “Source update” entries record when a cited guide was refreshed; they do not by themselves mean the rules changed.</p>
+      </div>
     </section>
 
     <section class="section" id="timeline" aria-labelledby="timeline-h">
@@ -140,7 +206,7 @@
 
   <footer class="source-footer" id="sources">
     <h2>Sources and methodology</h2>
-    <p>Every figure and date here comes from the public sources below, retrieved on 21 Dec 2026. Many are secondary: industry guides, press and data aggregators. Those published by a regulator, standard-setter or industry body are marked “Official”, and those published by the company concerned are marked “Issuer”.</p>
+    <p>Every figure, date and matrix status here comes from the public sources below, retrieved on 21 Dec 2026. Many are secondary: industry guides, press and data aggregators. Those published by a regulator, standard-setter or industry body are marked “Official”, and those published by the company concerned are marked “Issuer”.</p>
     <p><strong>How filtering works.</strong> Each filter is a pass or fail test. A regime must pass every filter you set; within one filter, matching any selected option is enough. Nothing is scored, weighted or ranked. A regime carries a pillar only where a cited source describes a provision under it.</p>
     <p><strong>Volume figures.</strong> Percentages marked “derived” are calculated here from the published dollar amounts. No regional split is inferred where the publisher does not give one.</p>
     <div id="source-groups"></div>
@@ -154,8 +220,27 @@
     <p class="disclaimer">Public information only. Not legal, regulatory or investment advice.</p>
   </footer>
 </div>
+<div class="compare-bar no-print" id="compare-bar" hidden>
+  <div class="compare-bar-inner">
+    <span class="compare-label">Pinned</span>
+    <ul class="compare-chips" id="compare-chips"></ul>
+    <span class="compare-hint" id="compare-hint"></span>
+    <button type="button" class="text-button" id="compare-clear">Clear pins</button>
+    <button type="button" class="filter-pill compare-go" id="compare-open">Compare pinned (0)</button>
+  </div>
+</div>
+<div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+<div class="drawer" id="compare-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-h" hidden>
+  <div class="drawer-head">
+    <h2 id="drawer-h">Side-by-side comparison</h2>
+    <button type="button" class="filter-pill" id="drawer-close">Close</button>
+  </div>
+  <p class="hint" id="drawer-sub"></p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Pinned regimes compared"><table class="data-table compare-table" id="compare-table"></table></div>
+</div>
 <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 <noscript><p class="page-shell">This page needs JavaScript to show the tracker, timeline and charts.</p></noscript>
+<script src="./suite-utils.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

@@ -278,7 +278,8 @@
 
   /* ---------------------------------------------------------------- filters */
 
-  var state = { jurisdiction: [], status: [], pillar: [], q: "", open: {}, event: null, chart: "enduser" };
+  var state = { jurisdiction: [], status: [], pillar: [], q: "", open: {}, event: null, chart: "enduser",
+    role: "all", cl: "all", since: "", pins: [], cell: "" };
 
   // Only stated facts are searchable, so "Not publicly disclosed" never creates a match.
   var SEARCH_FIELDS = [
@@ -359,9 +360,10 @@
     $("rows").innerHTML = shown.map(function (x) {
       var r = x.r, open = !!state.open[r.id];
       return '<tr role="row" id="row-' + r.id + '"' + (r.jurisdiction === selectedPlace ? ' class="is-highlighted"' : "") + ">" +
-        '<th role="rowheader" scope="row" class="regime-cell"><button type="button" class="expander" data-id="' + r.id + '" aria-expanded="' + open + '" aria-controls="detail-' + r.id + '">' +
+        '<th role="rowheader" scope="row" class="regime-cell"><button type="button" class="expander print-keep" data-id="' + r.id + '" aria-expanded="' + open + '" aria-controls="detail-' + r.id + '">' +
         '<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         "<span><strong>" + esc(r.jurisdiction) + "</strong>" + esc(r.name) + "<small>" + esc(r.authority) + "</small></span></button>" +
+        '<div class="row-prov">' + provenanceHtml(r.sources, LAST_VERIFIED) + "</div>" +
         (filtering ? '<p class="why">Matches: ' + esc(x.e.pass.join("; ")) + ".</p>" : "") + "</th>" +
         '<td role="cell" data-label="Status"><span class="badge ' + BADGE[r.status] + '">' + esc(r.status) + "</span></td>" +
         '<td role="cell" data-label="Who can issue"><span>' + esc(r.issue) + "</span></td>" +
@@ -395,6 +397,9 @@
 
   function applyFilters() {
     var res = renderTracker();
+    renderMatrix();
+    renderChangelog();
+    syncUrl();
     log("shown", res.shown);
     if (res.out.length) log("filtered", res.out);
   }
@@ -433,7 +438,7 @@
       box.innerHTML = s + '</svg><p class="table-note">Hollow markers: the source gives the month only, plotted mid-month.</p>';
     }
     $("milestones").innerHTML = EVENTS.map(function (e) {
-      return "<li" + (sel && sel.place === e.place ? ' class="on"' : "") + '><button type="button" data-event="' + e.i + '" aria-pressed="' + (sel === e) + '">' +
+      return "<li" + (sel && sel.place === e.place ? ' class="on"' : "") + '><button type="button" class="print-keep" data-event="' + e.i + '" aria-pressed="' + (sel === e) + '">' +
         '<span class="m-date">' + esc(e.label) + '</span><span class="m-place">' + esc(e.place) + '</span><span class="m-text">' + esc(e.text) + "</span></button></li>";
     }).join("");
     $("tl-state").innerHTML = sel
@@ -515,6 +520,515 @@
   document.addEventListener("focusout", hideTip);
   window.addEventListener("scroll", hideTip, { passive: true });
 
+  /* ===================================================== provenance helpers
+     Every regime was last verified against the public source file on the
+     date below. Freshness is judged at runtime against today's date. */
+
+  var SU = window.SuiteUtils;
+  var LAST_VERIFIED = "2026-12-21";
+  var TIER_RANK = { official: 3, issuer: 2, secondary: 1 };
+  var TIER_LABEL = { official: "Official", issuer: "Issuer", secondary: "Secondary" };
+
+  function bestTier(keys) {
+    return keys.reduce(function (best, k) {
+      var t = SOURCES[k][2];
+      return TIER_RANK[t] > TIER_RANK[best] ? t : best;
+    }, "secondary");
+  }
+  function tierPill(tier, title) {
+    return '<span class="badge-tier-' + tier + '" title="' + esc(title || "Highest tier among the sources cited for this regime") + '">' + TIER_LABEL[tier] + "</span>";
+  }
+  function provenanceHtml(keys, iso) {
+    return '<span class="prov">' + tierPill(bestTier(keys)) +
+      '<span class="verified-iso">Last verified <time datetime="' + iso + '">' + iso + "</time></span>" +
+      SU.formatFreshnessBadge(iso, 30) + "</span>";
+  }
+  function freshnessText(iso) { return SU.isStale(iso, 30) ? "Verify freshness (" + SU.daysSince(iso) + " days old)" : "Within 30 days"; }
+
+  /* ==================================================== matrix: the data
+     Five regimes x five institutional use cases. Each cell's status, line
+     and detail restate only what research-sources.md records. s values:
+       allowed    : sources show the activity live with licensed or registered
+                    tokens and state no licence the user needs for it
+       restricted : sources state a licence, registration, reservation or
+                    restriction for the activity
+       nd         : the cited sources are silent */
+
+  var USE_CASES = [
+    { id: "hold", label: "Hold / Treasury" },
+    { id: "pay", label: "Pay / Settle" },
+    { id: "distribute", label: "Distribute / Offer" },
+    { id: "issue", label: "Issue" },
+    { id: "yield", label: "Earn Yield / Tokenised MMF" }
+  ];
+  var CELL_STATUS = {
+    allowed: ["Allowed", "badge-live"],
+    restricted: ["Restricted / Licensed", "badge-adverse"],
+    nd: [ND, "badge-neutral"]
+  };
+
+  var ROLES = [
+    { id: "all", label: "All Roles", cols: [], why: "No columns are highlighted. Pick a role to see which use cases usually matter most to it." },
+    { id: "treasurer", label: "Corporate Treasurer", cols: ["hold", "pay", "yield"], why: "A treasurer decides where idle cash sits, how suppliers get paid and whether a tokenised money market fund can earn a return on it. Issuing and distributing coins is usually someone else’s job." },
+    { id: "fi", label: "FI Product Lead", cols: ["distribute", "issue", "yield"], why: "A bank or asset-manager product lead builds things to sell: whether the firm can issue its own coin, offer coins to clients, or package yield through a tokenised fund." },
+    { id: "psp", label: "PSP / Operator", cols: ["pay", "distribute"], why: "A payment firm or platform moves money and puts coins in front of users, so settlement and distribution rules decide what it can switch on." },
+    { id: "compliance", label: "Compliance / Legal", cols: ["issue", "distribute", "pay"], why: "Issuing, offering and settling are where the firm itself may need a licence or registration, so they need sign-off before anything launches." }
+  ];
+  function roleById(id) { return ROLES.filter(function (r) { return r.id === id; })[0] || ROLES[0]; }
+
+  function cell(s, line, detail, src) { return { s: s, line: line, detail: detail, src: src }; }
+
+  var MATRIX = [
+    {
+      id: "sg", name: "MAS (Singapore)", jurisdiction: "Singapore", trackerIds: ["sg-mas"], status: "Consultation",
+      lastVerified: LAST_VERIFIED, sources: ["mas", "sgRulebook", "rsm", "ftsg"],
+      licensing: "Proposed under Consultation Paper P015-2026: only licensed MAS-regulated stablecoin issuers may label tokens “MAS-regulated stablecoins”. Covers SGD or G10-pegged single-currency stablecoins issued in Singapore. Stablecoins outside the framework remain regulated as Digital Payment Tokens.",
+      reserves: "Proposed: reserve asset segregation, with prudential capital and disclosure rules. Eligible reserve asset list: " + ND + ".",
+      redemption: "Proposed: redemption at par. Yield treatment: " + ND + ".",
+      distribution: ND,
+      dates: [["Consultation Paper P015-2026 published", "2026-09-01"]],
+      datesNote: "Effective date of the amendments: " + ND + ".",
+      cells: {
+        hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "", ["mas", "rsm"]),
+        pay: cell("nd", "Payment and settlement rules for users are not stated.", "Stablecoins outside the proposed framework remain regulated as Digital Payment Tokens under the Payment Services Act 2019. The cited sources say nothing more about using them to pay or settle.", ["mas"]),
+        distribute: cell("nd", "Rules for offering stablecoins to clients are not stated.", "The only related point in the cited sources is the proposed labelling rule: only licensed issuers could call a token a “MAS-regulated stablecoin”.", ["mas", "sgRulebook"]),
+        issue: cell("restricted", "Proposed: only licensed issuers may label a token “MAS-regulated stablecoin”.", "Consultation Paper P015-2026, published 1 Sep 2026, proposes amending the Payment Services Act 2019 to put the single-currency stablecoin framework into law. It covers SGD or G10-pegged coins issued in Singapore, with reserve segregation, redemption at par, prudential capital and disclosure rules. This is a consultation, not yet law.", ["mas", "rsm"]),
+        yield: cell("restricted", "Tokenised MMF offered as a MAS-regulated fund; stablecoin yield rules not stated.", "Franklin Templeton and DBS Bank (announced 10 Nov 2025) launched Singapore’s first MAS-regulated tokenised retail money market fund, the Franklin Onchain U.S. Dollar Short-Term Money Market Fund. The cited sources do not say whether a stablecoin itself may pay yield.", ["ftsg"])
+      }
+    },
+    {
+      id: "hk", name: "HKMA (Hong Kong)", jurisdiction: "Hong Kong", trackerIds: ["hk-hkma"], status: "In Force",
+      lastVerified: LAST_VERIFIED, sources: ["hkRulebook", "lawasia", "anchorpoint", "ledger"],
+      licensing: "Stablecoins Ordinance: mandatory HKMA licence to issue a fiat-referenced stablecoin in Hong Kong, or an HKD-referenced one anywhere. Licensees are listed on the section 21 register. The HKMA says the total number of licences will remain “very limited”. First two licences granted 10 Apr 2026 to Anchorpoint Financial Limited and HSBC.",
+      reserves: ND,
+      redemption: ND,
+      distribution: "Anchorpoint began institutional Beta Access to HKDAP on 12 Aug 2026; HSBC RedCoin launched for retail users on PayMe on 23 Oct 2026. Tax treatment: " + ND + ".",
+      dates: [["Ordinance in force", "2025-08-01"], ["First two issuer licences", "2026-04-10"]],
+      datesNote: "",
+      cells: {
+        hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "", ["hkRulebook"]),
+        pay: cell("allowed", "Live with licensed coins: HKDAP fund settlement (Sep 2026) and HSBC RedCoin on PayMe (23 Oct 2026).", "HKDAP, issued by HKMA licensee Anchorpoint, settled Hong Kong’s first digital fund investment with ChinaAMC, OSL HK and Standard Chartered in September 2026 (announced 18 Sep 2026). HSBC RedCoin opened to retail users on PayMe on 23 Oct 2026. The cited sources state no separate licence for the payer.", ["anchorpoint", "hkRulebook"]),
+        distribute: cell("nd", "Rules for third-party distributors are not stated.", "Licensed issuers are distributing their own coins: HKDAP to institutions in Beta Access from 12 Aug 2026, and HSBC RedCoin to retail users from 23 Oct 2026. The cited sources do not set out rules for anyone else offering them.", ["hkRulebook"]),
+        issue: cell("restricted", "HKMA licence required to issue in Hong Kong, or HKD-referenced coins anywhere.", "The Stablecoins Ordinance has been in force since 1 Aug 2025. The first two licences went to Anchorpoint Financial Limited and The Hongkong and Shanghai Banking Corporation Limited on 10 Apr 2026, and the HKMA has said the total will remain “very limited”.", ["hkRulebook", "lawasia"]),
+        yield: cell("restricted", "Tokenised MMF available as an SFC-authorised fund; stablecoin yield rules not stated.", "The ChinaAMC HKD Digital Money Market Fund (SFC-authorised, launched 28 Feb 2025, Standard Chartered as tokenisation agent and custodian) opened to 24/7 regulated retail trading on PantherTrade on 26 Oct 2026. The cited sources do not say whether a stablecoin itself may pay yield.", ["ledger", "catalyx"])
+      }
+    },
+    {
+      id: "jp", name: "Japan FSA", jurisdiction: "Japan", trackerIds: ["jp-fsa"], status: "In Force",
+      lastVerified: LAST_VERIFIED, sources: ["jpRoutes", "theblock", "achivx"],
+      licensing: "Amended Payment Services Act (Electronic Payment Instruments) with three issuer routes: banks, trust companies (specified trust beneficial interest, Art. 2(9)) and fund transfer service providers. JPYC was registered as a Fund Transfer Service Provider on 18 Aug 2025.",
+      reserves: ND,
+      redemption: ND,
+      distribution: "USDC is distributed through registered exchanges; a second exchange was registered in Aug 2026. On 18 Dec 2026 the ruling parties proposed easing tax reporting rules for trust-type stablecoins to enable open on-chain circulation (a proposal, not law).",
+      dates: [["JPYC registered", "2025-08-18"], ["JPYC begins issuing", "2025-10-27"], ["Tax reporting proposal", "2026-12-18"]],
+      datesNote: "Effective date of the amended Act: " + ND + ".",
+      cells: {
+        hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "Related context: on 18 Dec 2026 the ruling parties proposed easing tax reporting for trust-type stablecoins so they can circulate openly on-chain. This is a proposal, not law.", ["theblock"]),
+        pay: cell("nd", "Payment and settlement rules for users are not stated.", "The regime treats these tokens as Electronic Payment Instruments, but the cited sources do not set out rules for users who pay or settle with them. The 18 Dec 2026 tax reporting proposal for trust-type coins is a proposal, not law.", ["jpRoutes", "theblock"]),
+        distribute: cell("restricted", "Distributed through registered exchanges; a second was registered for USDC in Aug 2026.", "In August 2026 a second exchange was registered to distribute USDC, and the FSA set up a dedicated division for crypto-assets and stablecoins.", ["jpRoutes", "achivx"]),
+        issue: cell("restricted", "Three routes only: banks, trust companies and registered fund transfer service providers.", "JPYC registered as a Fund Transfer Service Provider on 18 Aug 2025 and began issuing on 27 Oct 2025. A Japanese trust bank issued the first trust-type yen stablecoin in June 2026; its name is " + ND.toLowerCase() + " in the cited sources.", ["jpRoutes"]),
+        yield: cell("nd", "The cited sources state no yield or tokenised MMF rules.", "", ["jpRoutes"])
+      }
+    },
+    {
+      id: "ae", name: "UAE (CBUAE / VARA / ADGM)", jurisdiction: "UAE", trackerIds: ["ae-cbuae", "ae-vara", "ae-adgm"], status: "In Force",
+      lastVerified: LAST_VERIFIED, sources: ["amlzone", "regalert"],
+      licensing: "Three regimes. CBUAE: sole authority for AED-pegged payment tokens (UAE licensees only) and registers foreign-currency payment token issuers for UAE payments. VARA: fiat-referenced virtual assets other than AED in Dubai, excluding the DIFC. ADGM (FSRA): non-AED fiat-referenced tokens issued or used in ADGM.",
+      reserves: ND,
+      redemption: ND,
+      distribution: "Foreign-currency payment tokens can be used for UAE payments once the issuer registers with the CBUAE. The ADGM framework reaches tokens used in ADGM, not only those issued there. Tax treatment: " + ND + ".",
+      dates: [],
+      datesNote: "All three regimes are in force. Their effective dates: " + ND + ".",
+      cells: {
+        hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "", ["amlzone"]),
+        pay: cell("restricted", "Foreign-currency token issuers must register with the CBUAE for UAE payments.", "Under the CBUAE Payment Token Services Regulation, issuers of foreign-currency payment tokens register with the CBUAE before their tokens are used for payments in the UAE.", ["amlzone", "regalert"]),
+        distribute: cell("nd", "Rules for offering stablecoins to clients are not stated.", "The cited sources say which regime covers which token (VARA in Dubai outside the DIFC; FSRA for tokens issued or used in ADGM) but do not set out distribution rules.", ["amlzone", "regalert"]),
+        issue: cell("restricted", "AED-pegged issuance reserved to CBUAE licensees; non-AED under VARA or FSRA.", "The UAE splits jurisdiction strictly: AED-pegged payment tokens may be issued only by UAE licensees under the CBUAE, while tokens referenced to other fiat currencies fall under VARA (Dubai, excluding DIFC) or the FSRA (ADGM).", ["amlzone", "regalert"]),
+        yield: cell("nd", "The cited sources state no yield or tokenised MMF rules.", "", ["amlzone"])
+      }
+    },
+    {
+      id: "us", name: "US (GENIUS Act)", jurisdiction: "United States", trackerIds: ["us-genius"], status: "Approaching Effective Date",
+      effective: "2027-01-18",
+      lastVerified: LAST_VERIFIED, sources: ["regwatch", "gid", "fdic", "fti"],
+      licensing: "Federal or qualified state licence required to issue payment stablecoins in the US from 18 Jan 2027. Primary federal regulators: OCC, FDIC, Federal Reserve and NCUA.",
+      reserves: "1:1 backing in high-quality liquid assets: cash, short-dated US Treasuries, overnight repo and qualifying Treasury money market fund rules. Monthly reserve attestations.",
+      redemption: "Redemption at par; restrictions on paying yield or interest on payment stablecoins.",
+      distribution: ND,
+      dates: [["Enacted (Public Law 119-27)", "2025-07-18"], ["No final rule from any of the four regulators by", "2026-10-02"], ["Takes effect", "2027-01-18"]],
+      datesNote: "Section 20: effective on the earlier of 18 months after enactment or 120 days after final rules; US Treasury confirmed 18 Jan 2027.",
+      cells: {
+        hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "", ["regwatch"]),
+        pay: cell("nd", "Payment and settlement rules for users are not stated.", "The cited sources describe issuer licensing, reserves, redemption and yield. They do not set out rules for businesses that pay or settle with payment stablecoins.", ["regwatch", "fti"]),
+        distribute: cell("nd", "Rules for offering stablecoins to clients are not stated.", "", ["regwatch"]),
+        issue: cell("restricted", "Federal or qualified state licence required to issue from 18 Jan 2027.", "Enacted 18 Jul 2025. Under Section 20 the Act takes effect on the earlier of 18 months after enactment or 120 days after final rules. No final rule had been issued by 2 Oct 2026, and the US Treasury confirmed 18 Jan 2027 as the effective date.", ["regwatch", "gid", "fdic"]),
+        yield: cell("restricted", "Yield and interest restricted on payment stablecoins; qualifying Treasury MMF rules apply to reserves.", "From 18 Jan 2027 payment stablecoins need 1:1 backing in cash, short-dated US Treasuries, overnight repo and qualifying Treasury money market funds, with monthly attestations, redemption at par and restrictions on paying yield or interest.", ["regwatch", "fti", "fdic"])
+      }
+    }
+  ];
+  function matrixById(id) { return MATRIX.filter(function (m) { return m.id === id; })[0]; }
+
+  function regimeStatusLabel(m) {
+    if (m.effective && SU.daysUntil(m.effective) !== null && SU.daysUntil(m.effective) <= 0) return "Effective date reached (verify current status)";
+    return m.status;
+  }
+  function datesText(m) {
+    var parts = m.dates.map(function (d) {
+      var n = SU.daysUntil(d[1]);
+      return d[0] + ": " + SU.formatDate(d[1]) + (n !== null && n >= 0 ? " (" + SU.formatCountdown(d[1]) + ")" : "");
+    });
+    if (m.datesNote) parts.push(m.datesNote);
+    return parts.length ? parts.join("; ") : ND;
+  }
+
+  /* ===================================================== changelog data
+     date: YYYY-MM-DD, or YYYY-MM when the source gives the month only.
+     type: rule (law, licence, consultation), market (live launches),
+     source (a cited guide was refreshed), deadline (scheduled date). */
+
+  var CHANGELOG = [
+    { date: "2025-07-18", regime: "us", type: "rule", text: "GENIUS Act enacted as Public Law 119-27.", src: "regwatch" },
+    { date: "2025-08-01", regime: "hk", type: "rule", text: "Stablecoins Ordinance comes into force.", src: "hkRulebook" },
+    { date: "2025-08-18", regime: "jp", type: "rule", text: "JPYC registered as a Fund Transfer Service Provider.", src: "jpRoutes" },
+    { date: "2025-10-27", regime: "jp", type: "market", text: "JPYC begins issuing its yen stablecoin.", src: "jpRoutes" },
+    { date: "2026-04-10", regime: "hk", type: "rule", text: "HKMA grants the first two issuer licences, to Anchorpoint Financial Limited and HSBC.", src: "hkRulebook" },
+    { date: "2026-06", regime: "jp", type: "market", text: "First trust-type yen stablecoin issued by a Japanese trust bank.", src: "jpRoutes" },
+    { date: "2026-08", regime: "jp", type: "rule", text: "Second exchange registered to distribute USDC; FSA sets up a dedicated crypto-asset and stablecoin division.", src: "jpRoutes" },
+    { date: "2026-08-12", regime: "hk", type: "market", text: "Anchorpoint begins institutional Beta Access rollout of HKDAP.", src: "hkRulebook" },
+    { date: "2026-09-01", regime: "sg", type: "rule", text: "MAS publishes Consultation Paper P015-2026 on Payment Services Act amendments for the MAS-SCS framework.", src: "mas" },
+    { date: "2026-09-18", regime: "hk", type: "market", text: "Announced: ChinaAMC completes Hong Kong’s first digital fund investment settled in HKDAP (with OSL HK and Standard Chartered).", src: "anchorpoint" },
+    { date: "2026-09-23", regime: "jp", type: "source", text: "Cited guide to Japan’s three stablecoin issuer routes published.", src: "jpRoutes" },
+    { date: "2026-10-02", regime: "us", type: "rule", text: "No final GENIUS Act rule from the OCC, FDIC, Federal Reserve or NCUA; US Treasury confirms 18 Jan 2027 as the effective date.", src: "regwatch" },
+    { date: "2026-10-23", regime: "hk", type: "market", text: "HSBC RedCoin launches for retail users on PayMe.", src: "hkRulebook" },
+    { date: "2026-10-26", regime: "hk", type: "market", text: "ChinaAMC HKD Digital Money Market Fund opens to 24/7 regulated retail trading on PantherTrade.", src: "ledger" },
+    { date: "2026-11", regime: "jp", type: "source", text: "Cited overview of Japan’s Payment Services Act register published.", src: "achivx" },
+    { date: "2026-11-26", regime: "ae", type: "source", text: "Cited UAE stablecoin licensing guide updated. It records the CBUAE, VARA and ADGM regimes as in force, with AED-pegged issuance reserved to the CBUAE.", src: "amlzone" },
+    { date: "2026-12-15", regime: "hk", type: "source", text: "Cited Stablecoin Rulebook page on Hong Kong’s first licences updated.", src: "hkRulebook" },
+    { date: "2026-12-18", regime: "jp", type: "rule", text: "Ruling parties propose easing tax reporting rules for trust-type stablecoins to enable open on-chain circulation (proposal, not law).", src: "theblock" },
+    { date: "2027-01-18", regime: "us", type: "deadline", text: "GENIUS Act takes effect: federal or qualified state licence needed to issue payment stablecoins in the US.", src: "gid" }
+  ];
+  var TYPE_LABEL = { rule: "Rule / licence", market: "Market / licensee", source: "Source update", deadline: "Deadline" };
+  var CL_WINDOWS = ["all", "30", "90", "sep2026", "custom"];
+
+  function entryRange(e) {
+    // [first day, last day] as ISO strings; exact dates have both equal.
+    if (/^\d{4}-\d{2}$/.test(e.date)) {
+      var y = +e.date.slice(0, 4), m = +e.date.slice(5, 7);
+      var last = new Date(y, m, 0).getDate();
+      return [e.date + "-01", e.date + "-" + (last < 10 ? "0" : "") + last];
+    }
+    return [e.date, e.date];
+  }
+  function entryLabel(e) {
+    return /^\d{4}-\d{2}$/.test(e.date) ? SU.formatDate(e.date + "-01").replace(/^1 /, "") + " (month only)" : SU.formatDate(e.date);
+  }
+  function isoOf(d) { return d.getFullYear() + "-" + (d.getMonth() < 9 ? "0" : "") + (d.getMonth() + 1) + "-" + (d.getDate() < 10 ? "0" : "") + d.getDate(); }
+  function windowStart() {
+    var now = new Date();
+    if (state.cl === "30" || state.cl === "90") return isoOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(state.cl)));
+    if (state.cl === "sep2026") return "2026-09-01";
+    if (state.cl === "custom" && SU.parseIsoDate(state.since)) return state.since;
+    return null;
+  }
+  function windowLabel() {
+    var start = windowStart();
+    if (state.cl === "30") return "in the last 30 days (since " + SU.formatDate(start) + ")";
+    if (state.cl === "90") return "in the last 90 days (since " + SU.formatDate(start) + ")";
+    if (state.cl === "sep2026") return "since 1 Sep 2026";
+    if (state.cl === "custom") return start ? "since " + SU.formatDate(start) : "(pick a date)";
+    return "across the full record";
+  }
+
+  /* ======================================================= matrix: filters
+     A matrix row passes when at least one of its tracker regimes passes
+     every hard filter set above. No scores, no ordering changes. */
+
+  function passingTrackerIds() {
+    return REGIMES.filter(function (r) { return !evaluate(r).fail.length; }).map(function (r) { return r.id; });
+  }
+  function matrixShown() {
+    var ok = passingTrackerIds();
+    return MATRIX.filter(function (m) { return m.trackerIds.some(function (id) { return ok.indexOf(id) > -1; }); });
+  }
+
+  function sourceLinks(keys) {
+    return keys.map(function (k) {
+      return '<a href="' + esc(SOURCES[k][3]) + '" target="_blank" rel="noopener noreferrer" class="cite">' + esc(SOURCES[k][0].split(":")[0]) + "</a>";
+    }).join(", ");
+  }
+
+  function renderRoleLens() {
+    var role = roleById(state.role);
+    $("role-lens").innerHTML = ROLES.map(function (r) {
+      return '<button type="button" class="filter-pill" data-role="' + r.id + '" aria-pressed="' + (r.id === role.id) + '">' + esc(r.label) + "</button>";
+    }).join("");
+    var cols = role.cols.map(function (c) { return USE_CASES.filter(function (u) { return u.id === c; })[0].label; });
+    $("lens-why").innerHTML = role.cols.length
+      ? "<strong>" + esc(role.label) + "</strong> highlights " + esc(listOr(cols, "and")) + ". " + esc(role.why)
+      : esc(role.why);
+  }
+
+  function renderMatrix() {
+    var role = roleById(state.role), shown = matrixShown();
+    $("mx-head").innerHTML = '<th scope="col" class="mx-regime-h">Regime</th>' + USE_CASES.map(function (u) {
+      var on = role.cols.indexOf(u.id) > -1;
+      return '<th scope="col" class="' + (on ? "mx-lens" : "") + '">' + esc(u.label) + (on ? ' <span class="lens-tag">' + esc(role.label) + "</span>" : "") + "</th>";
+    }).join("");
+    $("mx-caption").textContent = "Showing " + shown.length + " of " + MATRIX.length + " regimes" +
+      (role.cols.length ? ". Highlighted for " + role.label + "." : ".") + " Status per cell is based only on the cited public sources.";
+    var full = state.pins.length >= 3;
+    $("mx-rows").innerHTML = shown.map(function (m) {
+      var pinned = state.pins.indexOf(m.id) > -1;
+      return "<tr>" +
+        '<th scope="row" class="mx-regime"><div class="mx-name">' + esc(m.name) + "</div>" +
+        '<div class="mx-status"><span class="badge ' + (BADGE[m.status] || "badge-neutral") + '">' + esc(regimeStatusLabel(m)) + "</span>" +
+        (m.effective && SU.daysUntil(m.effective) >= 0 ? ' <span class="countdown">' + esc(SU.formatCountdown(m.effective)) + "</span>" : "") + "</div>" +
+        provenanceHtml(m.sources, m.lastVerified) +
+        '<button type="button" class="pin-btn no-print" data-pin="' + m.id + '" aria-pressed="' + pinned + '"' +
+        (!pinned && full ? ' disabled title="Unpin a regime first: up to 3 can be compared"' : "") + ">" +
+        (pinned ? "Pinned ✓" : "Pin to compare") + "</button></th>" +
+        USE_CASES.map(function (u) {
+          var c = m.cells[u.id], st = CELL_STATUS[c.s], key = m.id + ":" + u.id;
+          var on = role.cols.indexOf(u.id) > -1;
+          return '<td class="mx-cell' + (on ? " mx-lens" : "") + (state.cell === key ? " is-selected" : "") + '">' +
+            '<button type="button" class="cell-btn print-keep" data-cell="' + key + '" aria-pressed="' + (state.cell === key) + '" aria-label="' + esc(m.name + ", " + u.label + ": " + st[0] + ". Inspect details") + '">' +
+            '<span class="badge ' + st[1] + '">' + esc(st[0]) + '</span><span class="cell-line">' + esc(c.line) + "</span></button>" +
+            '<span class="cell-src">Source: ' + sourceLinks(c.src) + "</span></td>";
+        }).join("") + "</tr>";
+    }).join("");
+    $("mx-empty").hidden = !!shown.length;
+    document.querySelector(".matrix-table").hidden = !shown.length;
+    renderInspector();
+  }
+
+  function renderInspector() {
+    var box = $("mx-inspect");
+    if (!state.cell) { box.innerHTML = '<p class="hint">Select any cell to inspect the full rationale and every cited source.</p>'; return; }
+    var parts = state.cell.split(":"), m = matrixById(parts[0]);
+    var u = USE_CASES.filter(function (x) { return x.id === parts[1]; })[0];
+    if (!m || !u) { state.cell = ""; return renderInspector(); }
+    var c = m.cells[u.id], st = CELL_STATUS[c.s];
+    box.innerHTML = '<div class="inspect-head"><h3>' + esc(m.name) + " · " + esc(u.label) + "</h3>" +
+      '<button type="button" class="text-button" data-act="close-cell">Close</button></div>' +
+      '<p><span class="badge ' + st[1] + '">' + esc(st[0]) + "</span> " + esc(c.line) + "</p>" +
+      (c.detail ? "<p>" + esc(c.detail) + "</p>" : "") +
+      '<h4>Cited sources</h4><ul class="source-list">' + c.src.map(function (k) {
+        var s = SOURCES[k];
+        return "<li>" + tierPill(s[2], "Tier of this source") + " " + link(k) + (s[1] ? ' <span class="kind">' + esc(s[1]) + "</span>" : "") + "</li>";
+      }).join("") + "</ul>" +
+      '<p class="hint">' + provenanceHtml(c.src, m.lastVerified) + "</p>";
+  }
+
+  /* ================================================= pins and comparison */
+
+  var COMPARE_ROWS = [
+    ["Regime status", function (m) { return regimeStatusLabel(m); }],
+    ["Issuer licensing", function (m) { return m.licensing; }],
+    ["Reserve assets", function (m) { return m.reserves; }],
+    ["Redemption & yield rules", function (m) { return m.redemption; }],
+    ["Distribution / tax notes", function (m) { return m.distribution; }],
+    ["Key effective dates", datesText],
+    ["Source tier / last verified", function (m) { return TIER_LABEL[bestTier(m.sources)] + " · " + m.lastVerified + (SU.isStale(m.lastVerified, 30) ? " · Verify freshness" : ""); }]
+  ];
+
+  function renderCompareBar() {
+    var n = state.pins.length;
+    $("compare-bar").hidden = !n;
+    document.body.classList.toggle("has-compare-bar", !!n);
+    $("compare-chips").innerHTML = state.pins.map(function (id) {
+      var m = matrixById(id);
+      return '<li><span>' + esc(m.name) + '</span><button type="button" class="chip-x" data-unpin="' + id + '" aria-label="Unpin ' + esc(m.name) + '">×</button></li>';
+    }).join("");
+    $("compare-hint").textContent = n < 2 ? "Pin at least 2 regimes to compare." : n >= 3 ? "Maximum of 3 pinned." : "";
+    $("compare-open").textContent = "Compare pinned (" + n + ")";
+    $("compare-open").disabled = n < 2;
+  }
+
+  function renderCompare() {
+    var ms = state.pins.map(matrixById).filter(Boolean);
+    var diffCount = 0;
+    var body = COMPARE_ROWS.map(function (row) {
+      var vals = ms.map(row[1]);
+      var differs = vals.some(function (v) { return v !== vals[0]; });
+      if (differs) diffCount++;
+      return '<tr class="' + (differs ? "is-diff" : "is-same") + '"><th scope="row">' + esc(row[0]) +
+        '<span class="diff-tag">' + (differs ? "Differs" : "Same") + "</span></th>" +
+        vals.map(function (v) { return "<td>" + (v === ND ? nd(null) : esc(v).split(esc(ND)).join('<span class="undisclosed">' + ND + "</span>")) + "</td>"; }).join("") + "</tr>";
+    }).join("");
+    var ucSig = ms.map(function (m) { return USE_CASES.map(function (u) { return m.cells[u.id].s; }).join(); });
+    var ucDiff = ucSig.some(function (v) { return v !== ucSig[0]; });
+    body += '<tr class="' + (ucDiff ? "is-diff" : "is-same") + '"><th scope="row">Use-case statuses<span class="diff-tag">' + (ucDiff ? "Differs" : "Same") + "</span></th>" + ms.map(function (m) {
+      return '<td><ul class="mini-status">' + USE_CASES.map(function (u) {
+        var st = CELL_STATUS[m.cells[u.id].s];
+        return "<li>" + esc(u.label) + ': <span class="badge ' + st[1] + '">' + esc(st[0]) + "</span></li>";
+      }).join("") + "</ul></td>";
+    }).join("") + "</tr>";
+    $("compare-table").innerHTML = '<thead><tr><th scope="col">Dimension</th>' + ms.map(function (m) {
+      return '<th scope="col">' + esc(m.name) + "<br>" + provenanceHtml(m.sources, m.lastVerified) + "</th>";
+    }).join("") + "</tr></thead><tbody>" + body + "</tbody>";
+    $("drawer-sub").textContent = diffCount + " of " + COMPARE_ROWS.length + " dimensions differ across " + listOr(ms.map(function (m) { return m.name; }), "and") +
+      ". Highlighted rows differ; “Same” rows match word for word (often because every source is silent).";
+  }
+
+  var lastFocus = null;
+  function openDrawer() {
+    if (state.pins.length < 2) return;
+    renderCompare();
+    lastFocus = document.activeElement;
+    $("compare-drawer").hidden = false;
+    $("drawer-backdrop").hidden = false;
+    $("compare-drawer").classList.add("print-active");
+    document.body.classList.add("drawer-open");
+    $("drawer-close").focus();
+    log("compared", state.pins.slice());
+  }
+  function closeDrawer() {
+    $("compare-drawer").hidden = true;
+    $("drawer-backdrop").hidden = true;
+    $("compare-drawer").classList.remove("print-active");
+    document.body.classList.remove("drawer-open");
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  function togglePin(id) {
+    var i = state.pins.indexOf(id);
+    if (i > -1) state.pins.splice(i, 1);
+    else if (state.pins.length < 3) state.pins.push(id);
+    else { SU.showToast("Up to 3 regimes can be pinned. Unpin one first.", "warn"); return; }
+    log(i > -1 ? "unpinned" : "pinned", id);
+    renderMatrix(); renderCompareBar(); syncUrl();
+    if (!$("compare-drawer").hidden) { if (state.pins.length < 2) closeDrawer(); else renderCompare(); }
+  }
+
+  /* ============================================ changelog and deadlines */
+
+  function renderDeadlines() {
+    var upcoming = CHANGELOG.filter(function (e) { return e.type === "deadline"; });
+    $("deadlines").innerHTML = upcoming.map(function (e) {
+      var n = SU.daysUntil(e.date), m = matrixById(e.regime);
+      return '<div class="kpi-card deadline' + (n < 0 ? " is-past" : "") + '"><div class="kpi-label">' + esc(m.name) + "</div>" +
+        '<div class="kpi-value">' + esc(SU.formatCountdown(e.date)) + "</div>" +
+        '<div class="kpi-sub"><strong>' + esc(SU.formatDate(e.date)) + "</strong>: " + esc(e.text) +
+        (n < 0 ? " This date has passed; verify the current position with the regulator." : "") +
+        " Source: " + link(e.src) + "</div></div>";
+    }).join("");
+    var next = upcoming.filter(function (e) { return SU.daysUntil(e.date) >= 0; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : 1; })[0];
+    if (next) {
+      $("kpi-deadline").textContent = SU.formatDate(next.date);
+      var cd = SU.formatCountdown(next.date);
+      $("kpi-deadline-sub").textContent = matrixById(next.regime).name + " takes effect " + (cd === "Today" || cd === "Tomorrow" ? cd.toLowerCase() : cd.charAt(0).toLowerCase() + cd.slice(1)) + " (counted from today).";
+    } else {
+      $("kpi-deadline").textContent = ND;
+      $("kpi-deadline-sub").textContent = "No upcoming dated deadline in the cited sources. Verify current positions with each regulator.";
+    }
+  }
+
+  function changelogShown() {
+    var start = windowStart(), shownIds = matrixShown().map(function (m) { return m.id; });
+    return CHANGELOG.filter(function (e) {
+      if (shownIds.indexOf(e.regime) === -1) return false;
+      return !start || entryRange(e)[1] >= start;
+    }).sort(function (a, b) { return entryRange(a)[0] < entryRange(b)[0] ? 1 : -1; });
+  }
+
+  function renderChangelog() {
+    document.querySelectorAll("#cl-window [data-cl]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.cl === state.cl)); });
+    $("cl-custom-wrap").hidden = state.cl !== "custom";
+    if (state.cl === "custom" && $("cl-since").value !== state.since) $("cl-since").value = state.since || "";
+    var list = changelogShown(), regimesOn = matrixShown().length;
+    $("cl-summary").textContent = "Showing " + plural(list.length, "entry").replace("entrys", "entries") + " dated " + windowLabel() +
+      (regimesOn < MATRIX.length ? ", for the " + plural(regimesOn, "regime") + " that pass the filters above." : ", across all 5 regimes.");
+    $("cl-list").innerHTML = list.length ? list.map(function (e) {
+      var exact = !/^\d{4}-\d{2}$/.test(e.date), n = exact ? SU.daysUntil(e.date) : null;
+      return '<li class="cl-entry cl-' + e.type + '"><div class="cl-date"><time datetime="' + e.date + '">' + esc(entryLabel(e)) + "</time>" +
+        (exact ? '<span class="countdown' + (n >= 0 ? " is-upcoming" : "") + '">' + esc(SU.formatCountdown(e.date)) + "</span>" : "") + "</div>" +
+        '<div class="cl-body"><div class="cl-meta"><span class="cl-regime">' + esc(matrixById(e.regime).name) + '</span><span class="badge ' +
+        ({ rule: "badge-consult", market: "badge-live", source: "badge-neutral", deadline: "badge-upcoming" })[e.type] + '">' + TYPE_LABEL[e.type] + "</span>" +
+        tierPill(SOURCES[e.src][2], "Tier of this source") + "</div>" +
+        "<p>" + esc(e.text) + "</p>" + '<span class="cell-src">Source: ' + link(e.src) + "</span></div></li>";
+    }).join("") : '<li class="empty-state">No entries in this window. Widen the window or clear a filter above.</li>';
+  }
+
+  /* ======================================== URL state, export and print */
+
+  var URL_SCHEMA = { j: "array", st: "array", p: "array", q: "string", role: "string", cl: "string", since: "string", pin: "array", cell: "string" };
+
+  function urlState() {
+    return {
+      j: state.jurisdiction, st: state.status, p: state.pillar, q: state.q.trim(),
+      role: state.role === "all" ? "" : state.role,
+      cl: state.cl === "all" ? "" : state.cl,
+      since: state.cl === "custom" ? state.since : "",
+      pin: state.pins, cell: state.cell
+    };
+  }
+  function syncUrl() { SU.syncUrlState(urlState()); }
+
+  function restoreFromUrl() {
+    var u = SU.decodeUrlState({ schema: URL_SCHEMA, strict: true });
+    function pick(list, allowed) { return (list || []).filter(function (v, i, a) { return allowed.indexOf(v) > -1 && a.indexOf(v) === i; }); }
+    state.jurisdiction = pick(u.j, JURISDICTIONS);
+    state.status = pick(u.st, STATUSES);
+    state.pillar = pick(u.p, PILLARS);
+    state.q = typeof u.q === "string" ? u.q.slice(0, 120) : "";
+    $("q").value = state.q;
+    state.role = ROLES.some(function (r) { return r.id === u.role; }) ? u.role : "all";
+    state.cl = CL_WINDOWS.indexOf(u.cl) > -1 ? u.cl : "all";
+    state.since = SU.parseIsoDate(u.since) ? u.since : "";
+    state.pins = pick(u.pin, MATRIX.map(function (m) { return m.id; })).slice(0, 3);
+    var c = typeof u.cell === "string" ? u.cell.split(":") : [];
+    state.cell = c.length === 2 && matrixById(c[0]) && USE_CASES.some(function (x) { return x.id === c[1]; }) ? u.cell : "";
+  }
+
+  function filterSummary() {
+    var role = roleById(state.role);
+    return {
+      "Jurisdiction": state.jurisdiction, "Status": state.status, "Pillar": state.pillar,
+      "Keyword": state.q.trim(), "Role lens": role.label,
+      "Changelog": windowLabel().replace(/^in the /, "").replace(/^across the /, ""),
+      "Pinned": state.pins.map(function (id) { return matrixById(id).name; })
+    };
+  }
+
+  function exportCsv() {
+    var rows = matrixShown().map(function (m) {
+      var row = {
+        regime: m.name, jurisdiction: m.jurisdiction, status: regimeStatusLabel(m),
+        lens: roleById(state.role).cols.map(function (c) { return USE_CASES.filter(function (u) { return u.id === c; })[0].label; }).join("; ") || "All Roles (none highlighted)",
+        licensing: m.licensing, reserves: m.reserves, redemption: m.redemption, distribution: m.distribution,
+        dates: datesText(m), tier: TIER_LABEL[bestTier(m.sources)], verified: m.lastVerified, freshness: freshnessText(m.lastVerified),
+        urls: m.sources.map(function (k) { return SOURCES[k][3]; }).join(" | ")
+      };
+      USE_CASES.forEach(function (u) { var c = m.cells[u.id]; row["uc_" + u.id] = CELL_STATUS[c.s][0] + ": " + c.line; });
+      return row;
+    });
+    if (!rows.length) { SU.showToast("Nothing to export: no regime passes the current filters.", "warn"); return; }
+    var headers = [{ key: "regime", label: "Regime" }, { key: "jurisdiction", label: "Jurisdiction" }, { key: "status", label: "Status" }]
+      .concat(USE_CASES.map(function (u) { return { key: "uc_" + u.id, label: "Use case: " + u.label }; }))
+      .concat([
+        { key: "lens", label: "Role lens highlighted use cases" },
+        { key: "licensing", label: "Issuer licensing" }, { key: "reserves", label: "Reserve assets" },
+        { key: "redemption", label: "Redemption & yield" }, { key: "distribution", label: "Distribution / tax notes" },
+        { key: "dates", label: "Key dates" }, { key: "tier", label: "Source tier" },
+        { key: "verified", label: "Last verified" }, { key: "freshness", label: "Freshness" }, { key: "urls", label: "Source URLs" }
+      ]);
+    SU.downloadCsv("stablecoin-regime-matrix-" + isoOf(new Date()) + ".csv", headers, rows);
+    SU.showToast("Exported " + plural(rows.length, "regime") + " to CSV", "success");
+    log("exported", rows.map(function (r) { return r.regime; }).join("; "));
+  }
+
+  function printBrief() {
+    SU.preparePrintHeader({
+      kicker: "External Engine · Board brief",
+      title: "APAC & US Stablecoin Regulatory Brief",
+      subtitle: "Regime × use-case applicability, regulatory changelog and live deadlines across MAS, HKMA, Japan FSA, UAE and the US GENIUS Act.",
+      filters: filterSummary(),
+      scope: "Statuses restate only what the cited public sources say; “Not publicly disclosed” means those sources are silent, not that no rule exists. Sources last verified " + SU.formatDate(LAST_VERIFIED) + ". Countdowns are computed on the print date. Not legal, regulatory or investment advice.",
+      source: "Sources: public regulator, issuer and secondary publications listed under Sources and methodology"
+    });
+    log("printed", state.pins.slice());
+  }
+
   /* ----------------------------------------------------------------- events */
 
   document.querySelector(".filters").addEventListener("click", function (e) {
@@ -588,8 +1102,78 @@
     renderTimeline(); renderChart();
   });
 
+  /* ------------------------------------------- matrix, compare, changelog */
+
+  $("role-lens").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-role]");
+    if (!b || b.dataset.role === state.role) return;
+    state.role = b.dataset.role;
+    renderRoleLens(); renderMatrix(); syncUrl();
+    log("role lens", roleById(state.role).label);
+  });
+  $("mx-rows").addEventListener("click", function (e) {
+    var pin = e.target.closest("[data-pin]");
+    if (pin) { togglePin(pin.dataset.pin); var again = document.querySelector('[data-pin="' + pin.dataset.pin + '"]'); if (again) again.focus(); return; }
+    var b = e.target.closest("[data-cell]");
+    if (!b) return;
+    state.cell = state.cell === b.dataset.cell ? "" : b.dataset.cell;
+    renderMatrix(); syncUrl();
+    var back = document.querySelector('[data-cell="' + b.dataset.cell + '"]');
+    if (back) back.focus({ preventScroll: true });
+    if (state.cell) log("inspected cell", state.cell);
+  });
+  $("mx-inspect").addEventListener("click", function (e) {
+    if (!e.target.closest('[data-act="close-cell"]')) return;
+    var key = state.cell;
+    state.cell = ""; renderMatrix(); syncUrl();
+    var back = document.querySelector('[data-cell="' + key + '"]');
+    if (back) back.focus();
+  });
+  $("compare-chips").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-unpin]");
+    if (b) togglePin(b.dataset.unpin);
+  });
+  $("compare-clear").addEventListener("click", function () {
+    state.pins = []; renderMatrix(); renderCompareBar(); syncUrl(); closeDrawer();
+  });
+  $("compare-open").addEventListener("click", openDrawer);
+  $("drawer-close").addEventListener("click", closeDrawer);
+  $("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", function (e) {
+    if ($("compare-drawer").hidden) return;
+    if (e.key === "Escape") { closeDrawer(); return; }
+    if (e.key !== "Tab") return;
+    var f = $("compare-drawer").querySelectorAll("button, a[href], [tabindex='0']");
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+
+  $("cl-window").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-cl]");
+    if (!b) return;
+    state.cl = b.dataset.cl;
+    renderChangelog(); syncUrl();
+    if (state.cl === "custom") $("cl-since").focus();
+  });
+  $("cl-since").addEventListener("change", function () {
+    state.since = SU.parseIsoDate(this.value) ? this.value : "";
+    renderChangelog(); syncUrl();
+  });
+
+  $("btn-csv").addEventListener("click", exportCsv);
+  $("btn-print").addEventListener("click", printBrief);
+  $("btn-share").addEventListener("click", function () {
+    SU.copyShareLink(urlState(), this);
+    log("shared link", "");
+  });
+
+  restoreFromUrl();
   renderPills();
   renderStatic();
+  renderRoleLens();
+  renderCompareBar();
+  renderDeadlines();
   applyFilters();
   renderTimeline();
   renderChart();
