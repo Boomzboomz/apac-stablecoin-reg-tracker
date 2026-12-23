@@ -1,4 +1,4 @@
-// Regression tests for the four Must-Fix review findings.
+// Regression tests for the review Must-Fix findings (rounds 1 and 2).
 // Zero dependencies: node:test + node:assert + node:vm. Run with `node --test`.
 //
 // app.js and suite-utils.js are loaded unmodified into a vm context with a
@@ -29,7 +29,8 @@ class FakeEl {
   constructor(name) {
     this.name = name;
     this.innerHTML = "";
-    this.textContent = "";
+    this.children = [];
+    this._text = "";
     this.hidden = false;
     this.open = false;
     this.value = "";
@@ -41,6 +42,9 @@ class FakeEl {
     this.clientWidth = 1000;
     this.classList = { toggle() {}, add() {}, remove() {}, contains() { return false; } };
   }
+  // textContent clears children (as in the DOM) and reads back descendants' text.
+  get textContent() { return this._text + this.children.map((c) => c.textContent).join(" "); }
+  set textContent(v) { this._text = String(v); this.children = []; }
   addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k]; }
@@ -49,8 +53,8 @@ class FakeEl {
   scrollIntoView() {}
   querySelector() { return null; }
   querySelectorAll() { return []; }
-  appendChild(c) { return c; }
-  insertBefore(c) { return c; }
+  appendChild(c) { this.children.push(c); return c; }
+  insertBefore(c) { this.children.unshift(c); return c; }
   closest() { return null; }
   matches() { return false; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, bottom: 0 }; }
@@ -85,6 +89,8 @@ function boot({ now, search = "" }) {
   const location = { search, hash: "", pathname: "/", origin: "http://localhost", href: "http://localhost/" + search };
   const csvExports = [];
   const printed = [];
+  const shared = [];
+  let printDialogs = 0;
 
   const document = {
     visibilityState: "visible",
@@ -120,6 +126,7 @@ function boot({ now, search = "" }) {
     innerHeight: 800,
     listeners: {},
     addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
+    print() { printDialogs++; },
     setTimeout(fn, delay) { const id = nextTimer++; timers.set(id, { fn, delay: delay || 0, at: fakeNow + (delay || 0) }); return id; },
     clearTimeout(id) { timers.delete(id); },
     URLSearchParams,
@@ -129,11 +136,19 @@ function boot({ now, search = "" }) {
   vm.createContext(sandbox);
   vm.runInContext(SU_JS, sandbox, { filename: "suite-utils.js" });
 
-  // Capture exports and print instead of touching Blob / window.print.
+  // Capture exports, share links and print metadata instead of touching
+  // Blob / the clipboard. The real preparePrintHeader still runs (into the
+  // fake DOM) so header and footer text can be checked; window.print is a
+  // counter.
   const SU = sandbox.SuiteUtils;
   SU.downloadCsv = (name, headers, rows) => { csvExports.push({ name, headers, rows: JSON.parse(JSON.stringify(rows)) }); };
   SU.showToast = () => {};
-  SU.preparePrintHeader = (meta) => { printed.push(JSON.parse(JSON.stringify(meta))); };
+  SU.copyShareLink = (stateObj) => { shared.push(new URLSearchParams(SU.buildShareUrl(stateObj).split("?")[1] || "")); };
+  const realPrintHeader = SU.preparePrintHeader;
+  SU.preparePrintHeader = (meta) => {
+    printed.push(JSON.parse(JSON.stringify(meta)));
+    return realPrintHeader(meta);
+  };
 
   vm.runInContext(APP_JS, sandbox, { filename: "app.js" });
 
@@ -171,6 +186,14 @@ function boot({ now, search = "" }) {
     },
     exportCsv() { fire($("btn-csv"), "click"); return csvExports[csvExports.length - 1]; },
     print() { fire($("btn-print"), "click"); return printed[printed.length - 1]; },
+    nativePrint() { fire(sandbox, "beforeprint"); return printed[printed.length - 1]; },
+    share() { fire($("btn-share"), "click"); return shared[shared.length - 1]; },
+    printDialogs: () => printDialogs,
+    headerText: () => get(sel, ".print-brief-header").textContent,
+    footerText: () => get(sel, ".print-brief-footer").textContent,
+    clickWindow(cl) { fire($("cl-window"), "click", clickTarget({ "[data-cl]": { dataset: { cl } } })); },
+    openCompare() { fire($("compare-open"), "click"); },
+    type(text) { $("q").value = text; fire($("q"), "input"); },
     params: () => new URLSearchParams(location.search),
     trackerStatusBadges() {
       return [...$("rows").innerHTML.matchAll(/data-label="Status"><span class="badge [^"]*">([^<]*)</g)].map((m) => m[1]);
@@ -463,6 +486,155 @@ test("4: an empty matrix hides the inspector entirely", () => {
   assert.equal(app.$("mx-inspect").hidden, true);
   app.clickFilter("status", "In Force"); // back to Singapore only
   assert.equal(app.$("mx-inspect").hidden, false);
+});
+
+/* ============ Round 2, R1: native print rebuilds yesterday's brief metadata */
+
+test("R2-1: native beforeprint after midnight rebuilds header/footer with today's date and changelog window", () => {
+  const app = boot({ now: local(2027, 1, 17, 23, 50) });
+  app.clickWindow("30");
+  const first = app.print();
+  assert.equal(app.printDialogs(), 1);
+  assert.match(app.headerText(), /As of 17 Jan 2027/);
+  assert.match(first.filters.Changelog, /since 18 Dec 2026/);
+  assert.match(app.footerText(), /Printed 17 Jan 2027/);
+
+  // Cross midnight with no timer firing, then print from the browser menu.
+  app.setNow(local(2027, 1, 18, 0, 5));
+  const meta = app.nativePrint();
+  assert.equal(meta.print, false, "beforeprint must not reopen the print dialog");
+  assert.equal(app.printDialogs(), 1);
+  assert.match(app.headerText(), /As of 18 Jan 2027/);
+  assert.doesNotMatch(app.headerText(), /17 Jan 2027/);
+  assert.match(app.footerText(), /Printed 18 Jan 2027/);
+  assert.match(meta.filters.Changelog, /since 19 Dec 2026/);
+  assert.doesNotMatch(app.headerText(), /18 Dec 2026/);
+  // Body agrees with the header.
+  assert.match(app.usMatrixRow(), new RegExp(REACHED));
+  assert.match(app.$("cl-summary").textContent, /since 19 Dec 2026/);
+});
+
+test("R2-1: print header date comes from the shared TODAY passed to preparePrintHeader", () => {
+  const app = boot({ now: local(2027, 1, 17, 23, 50) });
+  app.setNow(local(2027, 1, 18, 0, 5));
+  const meta = app.print();
+  assert.ok(meta.today, "today is passed");
+  assert.equal(new Date(meta.today).getDate(), 18);
+  assert.match(app.headerText(), /As of 18 Jan 2027/);
+});
+
+/* ======= Round 2, R2: date-sensitive actions re-check TODAY before rendering */
+
+test("R2-2: selecting Last 30 days after midnight (timer not fired) renders today's countdown and window", () => {
+  const app = boot({ now: local(2027, 1, 17, 22) });
+  app.setNow(local(2027, 1, 18, 0, 30));
+  app.clickWindow("30");
+  const list = app.$("cl-list").innerHTML;
+  assert.match(list, /datetime="2027-01-18"[^]*?countdown[^"]*">Today</);
+  assert.doesNotMatch(list, /Tomorrow/);
+  assert.match(app.$("cl-summary").textContent, /since 19 Dec 2026/);
+  assert.equal(app.params().get("cl"), "30");
+  // Every other view moved with it.
+  assert.match(app.$("deadlines").innerHTML, /kpi-value">Today</);
+  assert.ok(app.trackerStatusBadges().includes(REACHED));
+});
+
+test("R2-2: a custom changelog date after midnight also re-checks TODAY", () => {
+  const app = boot({ now: local(2027, 1, 17, 22), search: "?cl=custom" });
+  app.setNow(local(2027, 1, 18, 0, 30));
+  app.$("cl-since").value = "2027-01-01";
+  fire(app.$("cl-since"), "change");
+  assert.match(app.$("cl-list").innerHTML, /countdown[^"]*">Today</);
+  assert.doesNotMatch(app.$("cl-list").innerHTML, /Tomorrow/);
+});
+
+test("R2-2: opening the comparison drawer after midnight shows today's status and countdown", () => {
+  const app = boot({ now: local(2027, 1, 17, 22), search: "?pin=us,sg" });
+  app.setNow(local(2027, 1, 18, 0, 30));
+  app.$("compare-drawer").hidden = true;
+  app.openCompare();
+  const table = app.$("compare-table").innerHTML;
+  assert.match(table, new RegExp(REACHED));
+  assert.doesNotMatch(table, new RegExp(APPROACHING));
+  assert.doesNotMatch(table, /Tomorrow/);
+});
+
+test("R2-2: copying a share link after midnight drops a cell that expired with the date", () => {
+  const app = boot({ now: local(2027, 1, 17, 22), search: "?st=Approaching+Effective+Date&cell=us:yield" });
+  assert.equal(app.params().get("cell"), "us:yield");
+  app.setNow(local(2027, 1, 18, 0, 30));
+  const link = app.share();
+  assert.equal(link.get("cell"), null, "expired inspected cell not shared");
+  assert.equal(link.get("st"), APPROACHING);
+  assert.doesNotMatch(app.$("mx-inspect").innerHTML, /GENIUS/);
+  assert.equal(app.params().get("cell"), null);
+});
+
+test("R2-2: any URL sync after midnight (e.g. role lens) re-checks TODAY first", () => {
+  const app = boot({ now: local(2027, 1, 17, 22), search: "?st=Approaching+Effective+Date&cell=us:yield" });
+  app.setNow(local(2027, 1, 18, 0, 30));
+  fire(app.$("role-lens"), "click", clickTarget({ "[data-role]": { dataset: { role: "fi" } } }));
+  assert.equal(app.params().get("cell"), null);
+  assert.ok(app.statusPills().some((p) => p.value === REACHED));
+});
+
+/* ===== Round 2, R3: pending keyword debounce is flushed before output */
+
+function typedSingapore() {
+  const app = boot({ now: local(2026, 12, 24) });
+  app.clickCell("us:issue");
+  assert.match(app.$("mx-inspect").innerHTML, /US \(GENIUS Act\) · Issue/);
+  app.type("Singapore");
+  // Within the 200ms window: the debounce has not fired yet.
+  assert.ok(app.pendingTimers().some((t) => t.delay === 200), "keyword debounce is pending");
+  assert.match(app.$("summary").textContent, /^Showing all 7 regimes/);
+  return app;
+}
+function assertSettledOnSingapore(app) {
+  assert.ok(!app.pendingTimers().some((t) => t.delay === 200), "debounce flushed");
+  assert.match(app.$("summary").textContent, /^Showing 1 of 7 regimes/);
+  assert.doesNotMatch(app.$("mx-inspect").innerHTML, /GENIUS/);
+  assert.doesNotMatch(app.$("mx-rows").innerHTML, /GENIUS/);
+  assert.equal(app.params().get("q"), "Singapore");
+  assert.equal(app.params().get("cell"), null);
+}
+
+test("R2-3: print within the debounce window flushes the keyword before building the brief", () => {
+  const app = typedSingapore();
+  const meta = app.print();
+  assert.equal(meta.filters.Keyword, "Singapore");
+  assertSettledOnSingapore(app);
+});
+
+test("R2-3: native beforeprint within the debounce window flushes the keyword", () => {
+  const app = typedSingapore();
+  const meta = app.nativePrint();
+  assert.equal(meta.filters.Keyword, "Singapore");
+  assert.match(app.headerText(), /Singapore/);
+  assertSettledOnSingapore(app);
+});
+
+test("R2-3: CSV export within the debounce window exports only the filtered regimes", () => {
+  const app = typedSingapore();
+  const csv = app.exportCsv();
+  assert.deepEqual(csv.rows.map((r) => r.jurisdiction), ["Singapore"]);
+  assertSettledOnSingapore(app);
+});
+
+test("R2-3: share link within the debounce window has q=Singapore and no stale cell", () => {
+  const app = typedSingapore();
+  const link = app.share();
+  assert.equal(link.get("q"), "Singapore");
+  assert.equal(link.get("cell"), null);
+  assertSettledOnSingapore(app);
+});
+
+test("R2-3: once flushed, the debounce does not re-fire; a later keystroke still debounces", () => {
+  const app = typedSingapore();
+  app.share();
+  assert.equal(app.pendingTimers().filter((t) => t.delay === 200).length, 0);
+  app.type("Singapore yield");
+  assert.equal(app.pendingTimers().filter((t) => t.delay === 200).length, 1);
 });
 
 /* ================================================== hygiene checks */

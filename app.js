@@ -433,6 +433,7 @@
   }
 
   function applyFilters() {
+    clearTimeout(searchTimer); searchTimer = null; // state.q is applied now
     checkToday();
     var res = renderTracker();
     renderMatrix();
@@ -950,6 +951,7 @@
   var lastFocus = null;
   function openDrawer() {
     if (state.pins.length < 2) return;
+    checkToday();
     renderCompare();
     lastFocus = document.activeElement;
     $("compare-drawer").hidden = false;
@@ -1039,7 +1041,9 @@
       pin: state.pins, cell: state.cell
     };
   }
-  function syncUrl() { SU.syncUrlState(urlState()); }
+  // settle() first so the URL never carries a stale day's cell or a keyword
+  // whose filtering is still pending.
+  function syncUrl() { settle(); SU.syncUrlState(urlState()); }
 
   function restoreFromUrl() {
     var u = SU.decodeUrlState({ schema: URL_SCHEMA, strict: true });
@@ -1072,7 +1076,7 @@
   }
 
   function exportCsv() {
-    checkToday();
+    settle();
     var rows = matrixShown().map(function (m) {
       var row = {
         regime: m.name, jurisdiction: m.jurisdiction, status: regimeStatusLabel(m),
@@ -1100,9 +1104,18 @@
     log("exported", rows.map(function (r) { return r.regime; }).join("; "));
   }
 
-  function printBrief() {
-    checkToday();
+  /* Brings every view up to date before anything is printed, exported or
+     shared: applies a keyword still waiting on its debounce, then re-checks
+     the shared TODAY (re-rendering and pruning the inspected cell if either
+     changed the result). */
+  function settle() { flushSearch(); checkToday(); }
+
+  // Header/footer for the print brief, built from the current filters and
+  // shared TODAY. print: false refreshes them without opening the dialog.
+  function preparePrint(print) {
     SU.preparePrintHeader({
+      print: print,
+      today: TODAY,
       kicker: "External Engine · Board brief",
       title: "APAC & US Stablecoin Regulatory Brief",
       subtitle: "Regime × use-case applicability, regulatory changelog and live deadlines across MAS, HKMA, Japan FSA, UAE and the US GENIUS Act.",
@@ -1110,7 +1123,18 @@
       scope: "Statuses restate only what the cited public sources say; “Not stated in cited sources” means those sources are silent, not that no rule exists; “Live with licensed tokens (no user licence stated in sources)” records live activity, not a legal conclusion that it is permitted. DIFC / DFSA and AML / Travel Rule / sanctions rules are not covered in the cited sources beyond the notes shown. Sources last verified " + SU.formatDate(LAST_VERIFIED) + ". Countdowns are computed on the print date. Not legal, regulatory or investment advice.",
       source: "Sources: public regulator, issuer and secondary publications listed under Sources and methodology"
     });
+  }
+
+  function printBrief() {
+    settle();
+    preparePrint(true);
     log("printed", state.pins.slice());
+  }
+  // Native print (Ctrl/Cmd+P or browser menu): rebuild the header and footer
+  // too, so they never keep an earlier day's date or filters.
+  function onBeforePrint() {
+    settle();
+    preparePrint(false);
   }
 
   /* ----------------------------------------------------------------- events */
@@ -1122,14 +1146,24 @@
     if (i > -1) list.splice(i, 1); else list.push(b.dataset.value);
     applyFilters();
   });
-  var searchTimer;
+  var searchTimer = null;
   $("q").addEventListener("input", function () {
     state.q = this.value;
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(applyFilters, 200);
+    searchTimer = setTimeout(function () { searchTimer = null; applyFilters(); }, 200);
   });
+  // Applies a keyword still waiting on its debounce right away, so the views,
+  // inspected cell and URL all match state.q before it is read.
+  function flushSearch() {
+    if (!searchTimer) return;
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    state.q = $("q").value;
+    applyFilters();
+  }
   function clearFilters() {
     clearTimeout(searchTimer);
+    searchTimer = null;
     state.jurisdiction = []; state.status = []; state.pillar = []; state.q = ""; $("q").value = "";
   }
   $("reset").addEventListener("click", function () { clearFilters(); applyFilters(); $("q").focus(); });
@@ -1236,11 +1270,13 @@
   $("cl-window").addEventListener("click", function (e) {
     var b = e.target.closest("[data-cl]");
     if (!b) return;
+    checkToday();
     state.cl = b.dataset.cl;
     renderChangelog(); syncUrl();
     if (state.cl === "custom") $("cl-since").focus();
   });
   $("cl-since").addEventListener("change", function () {
+    checkToday();
     state.since = SU.parseIsoDate(this.value) ? this.value : "";
     renderChangelog(); syncUrl();
   });
@@ -1248,6 +1284,7 @@
   $("btn-csv").addEventListener("click", exportCsv);
   $("btn-print").addEventListener("click", printBrief);
   $("btn-share").addEventListener("click", function () {
+    settle();
     SU.copyShareLink(urlState(), this);
     log("shared link", "");
   });
@@ -1288,7 +1325,7 @@
   document.addEventListener("visibilitychange", onReturn);
   window.addEventListener("focus", onReturn);
   window.addEventListener("pageshow", onReturn);
-  window.addEventListener("beforeprint", checkToday);
+  window.addEventListener("beforeprint", onBeforePrint);
 
   applyToday();
   renderAsOf();
