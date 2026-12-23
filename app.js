@@ -9,12 +9,19 @@
   var ND = "Not stated in cited sources";
 
   /* Status that depends on a dated effective date is derived at runtime from
-     today's date on the viewer's device (new Date() inside SU.daysUntil), so
-     the tracker badge, Status filter, matrix, CSV and print brief all switch
-     together on the day the date is reached. Nothing is hardcoded. */
+     one shared "today" (TODAY, local midnight on the viewer's device). Every
+     date calculation on the page reads TODAY, and applyToday() recomputes the
+     dated statuses from it, so the tracker badge, Status filter, deadlines,
+     matrix, CSV and print brief always agree. TODAY is refreshed at local
+     midnight and whenever the page becomes visible on a new day. */
   var GENIUS_EFFECTIVE = "2027-01-18";
   var ST_APPROACHING = "Approaching Effective Date", ST_REACHED = "Effective Date Reached";
-  function effectiveReached(iso) { var n = SU.daysUntil(iso); return n !== null && n <= 0; }
+  // Every status the page can ever show, whatever today's date. Shared links
+  // are validated against this list, not against today's statuses.
+  var ALL_STATUSES = ["In Force", "Consultation", ST_APPROACHING, ST_REACHED];
+  var TODAY = null, TODAY_KEY = "";
+  function readToday() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+  function effectiveReached(iso) { var n = SU.daysUntil(iso, TODAY); return n !== null && n <= 0; }
   function statusFromEffective(iso) { return effectiveReached(iso) ? ST_REACHED : ST_APPROACHING; }
 
   // kind: official (regulator, standard-setter, industry body), issuer, secondary
@@ -149,8 +156,9 @@
     },
     {
       id: "us-genius", jurisdiction: "United States", authority: "OCC, FDIC, Federal Reserve, NCUA", name: "GENIUS Act (Public Law 119-27)",
-      effective: GENIUS_EFFECTIVE, status: statusFromEffective(GENIUS_EFFECTIVE), keyDate: "18 Jan 2027",
-      keyDateNote: effectiveReached(GENIUS_EFFECTIVE) ? "took effect (date reported by secondary sources); verify current status" : "takes effect (date reported by secondary sources)",
+      // status and keyDateNote are set by applyToday() from [before, on/after] the effective date.
+      effective: GENIUS_EFFECTIVE, status: "", keyDate: "18 Jan 2027", keyDateNote: "",
+      keyDateNotes: ["takes effect (date reported by secondary sources)", "took effect (date reported by secondary sources); verify current status"],
       issue: "Holders of a federal or qualified state licence",
       reserves: "1:1 in cash, short-dated Treasuries, overnight repo or qualifying Treasury MMFs",
       redemption: "Redemption at par; limits on paying yield or interest",
@@ -164,10 +172,8 @@
     }
   ];
 
-  // Status filter options come from the regimes' runtime statuses, in a fixed order.
-  var STATUSES = ["In Force", "Consultation", ST_APPROACHING, ST_REACHED].filter(function (st) {
-    return REGIMES.some(function (r) { return r.status === st; });
-  });
+  // Status filter options: today's statuses in a fixed order (set by applyToday()).
+  var STATUSES = [];
 
   // month:true means the source gives only a month; plotted mid-month as a hollow marker
   var EVENTS = [
@@ -366,7 +372,10 @@
       status: function (r, v) { return r.status === v; },
       pillar: function (r, v) { return r.pillars.indexOf(v) > -1; }
     };
-    [["jurisdiction", JURISDICTIONS], ["status", STATUSES], ["pillar", PILLARS]].forEach(function (g) {
+    // A selected status that no regime has today (e.g. from an older shared
+    // link) keeps its pill, showing (0), so it stays visible and removable.
+    var statusPills = ALL_STATUSES.filter(function (st) { return STATUSES.indexOf(st) > -1 || state.status.indexOf(st) > -1; });
+    [["jurisdiction", JURISDICTIONS], ["status", statusPills], ["pillar", PILLARS]].forEach(function (g) {
       document.querySelector('[data-gate="' + g[0] + '"]').innerHTML = g[1].map(function (v) {
         var n = REGIMES.filter(function (r) { return has[g[0]](r, v); }).length;
         return '<button type="button" class="filter-pill" aria-pressed="false" data-value="' + esc(v) + '">' + esc(v) +
@@ -411,7 +420,7 @@
       ? "Showing " + shown.length + " of " + REGIMES.length + " regimes where " + listOr(conditions, "and") + "."
       : "Showing all " + REGIMES.length + " regimes across 5 jurisdictions. No filters set.";
     $("reset").hidden = !filtering;
-    document.querySelector(".reg-table").hidden = !shown.length;
+    $("reg-table-wrap").hidden = !shown.length;
     $("empty").hidden = !!shown.length;
     $("empty").textContent = shown.length ? "" : "No regime passes every filter. The list below shows which filter each one fails; clear one to widen the results.";
     $("excluded").hidden = !out.length;
@@ -424,6 +433,8 @@
   }
 
   function applyFilters() {
+    clearTimeout(searchTimer); searchTimer = null; // state.q is applied now
+    checkToday();
     var res = renderTracker();
     renderMatrix();
     renderChangelog();
@@ -441,8 +452,8 @@
     if (W) {
       var L = 120, R = 24, top = 12, lane = 40, H = top + lane * JURISDICTIONS.length + 28;
       // Axis runs from Aug 2025 to the month after the later of the last event
-      // and today (runtime new Date()), so it never stops short of "today".
-      var now = new Date(), todayT = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+      // and today (shared TODAY), so it never stops short of "today".
+      var now = TODAY, todayT = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
       var lastT = Math.max(todayT, Math.max.apply(null, EVENTS.map(function (e) { return e.t; })));
       var lastD = new Date(lastT), t0 = Date.UTC(2025, 7, 1);
       var t1 = Date.UTC(lastD.getUTCFullYear(), lastD.getUTCMonth() + 1, 1);
@@ -464,7 +475,7 @@
       });
       var ax = x(todayT).toFixed(1);
       s += '<line x1="' + ax + '" x2="' + ax + '" y1="' + top + '" y2="' + (H - 24) + '" stroke="#5A626A" stroke-width="1.5" stroke-dasharray="6 4"/>' +
-        '<text x="' + (ax - 6) + '" y="' + (top + 4) + '" text-anchor="end">As of ' + esc(SU.formatToday()) + "</text>";
+        '<text x="' + (ax - 6) + '" y="' + (top + 4) + '" text-anchor="end">As of ' + esc(SU.formatToday(TODAY)) + "</text>";
       EVENTS.forEach(function (e) {
         var y = top + lane * JURISDICTIONS.indexOf(e.place) + lane / 2, cx = x(e.t).toFixed(1);
         s += '<g class="lane-dot' + (sel && sel.place === e.place ? " on" : "") + (sel === e ? " sel" : "") + '" data-event="' + e.i + '" tabindex="0" role="button" aria-pressed="' + (sel === e) +
@@ -576,9 +587,9 @@
   function provenanceHtml(keys, iso) {
     return '<span class="prov">' + tierPill(bestTier(keys)) +
       '<span class="verified-iso">Last verified <time datetime="' + iso + '">' + iso + "</time></span>" +
-      SU.formatFreshnessBadge(iso, 30) + "</span>";
+      SU.formatFreshnessBadge(iso, 30, TODAY) + "</span>";
   }
-  function freshnessText(iso) { return SU.isStale(iso, 30) ? "Verify freshness (" + SU.daysSince(iso) + " days old)" : "Within 30 days"; }
+  function freshnessText(iso) { return SU.isStale(iso, 30, TODAY) ? "Verify freshness (" + SU.daysSince(iso, TODAY) + " days old)" : "Within 30 days"; }
 
   /* ==================================================== matrix: the data
      Five regimes x five institutional use cases. Each cell's status, line
@@ -686,15 +697,17 @@
       }
     },
     {
-      id: "us", name: "US (GENIUS Act)", jurisdiction: "United States", trackerIds: ["us-genius"], status: statusFromEffective(GENIUS_EFFECTIVE),
-      effective: GENIUS_EFFECTIVE,
+      id: "us", name: "US (GENIUS Act)", jurisdiction: "United States", trackerIds: ["us-genius"], status: "",
+      effective: GENIUS_EFFECTIVE, // status and datesNote are set by applyToday()
       lastVerified: LAST_VERIFIED, sources: ["regwatch", "gid", "fdic", "fti"],
       licensing: "Federal or qualified state licence required to issue payment stablecoins in the US from 18 Jan 2027. Primary federal regulators: OCC, FDIC, Federal Reserve and NCUA.",
       reserves: "1:1 backing in high-quality liquid assets: cash, short-dated US Treasuries, overnight repo and qualifying Treasury money market fund rules. Monthly reserve attestations.",
       redemption: "Redemption at par; restrictions on paying yield or interest on payment stablecoins.",
       distribution: ND, aml: null,
       dates: [["Enacted (Public Law 119-27)", "2025-07-18"], ["No final rule from any of the four regulators by", "2026-10-02"], ["Takes effect", "2027-01-18"]],
-      datesNote: "Section 20: effective on the earlier of 18 months after enactment or 120 days after final rules; 18 Jan 2027 reported by secondary sources" + (effectiveReached(GENIUS_EFFECTIVE) ? "; date reached, verify current status with the regulators." : "."),
+      datesNote: "",
+      datesNotes: ["Section 20: effective on the earlier of 18 months after enactment or 120 days after final rules; 18 Jan 2027 reported by secondary sources.",
+        "Section 20: effective on the earlier of 18 months after enactment or 120 days after final rules; 18 Jan 2027 reported by secondary sources; date reached, verify current status with the regulators."],
       cells: {
         hold: cell("nd", "The cited sources state no rules for holding stablecoins as a treasury asset.", "", ["regwatch"]),
         pay: cell("nd", "Payment and settlement rules for users are not stated.", "The cited sources describe issuer licensing, reserves, redemption and yield. They do not set out rules for businesses that pay or settle with payment stablecoins.", ["regwatch", "fti"]),
@@ -706,13 +719,31 @@
   ];
   function matrixById(id) { return MATRIX.filter(function (m) { return m.id === id; })[0]; }
 
-  // Same runtime helper as the tracker's REGIMES status, so the two never disagree.
-  function regimeStatusLabel(m) { return m.effective ? statusFromEffective(m.effective) : m.status; }
+  /* Single source of truth for dated statuses: sets TODAY, then derives the
+     status (and its date note) of every dated tracker regime and matrix row,
+     plus today's Status filter options, from it. Returns true when the local
+     date changed since the last call. */
+  function applyToday() {
+    var t = readToday(), key = isoOf(t), changed = key !== TODAY_KEY;
+    TODAY = t; TODAY_KEY = key;
+    REGIMES.concat(MATRIX).forEach(function (r) {
+      if (!r.effective) return;
+      var i = effectiveReached(r.effective) ? 1 : 0;
+      r.status = i ? ST_REACHED : ST_APPROACHING;
+      if (r.keyDateNotes) r.keyDateNote = r.keyDateNotes[i];
+      if (r.datesNotes) r.datesNote = r.datesNotes[i];
+    });
+    STATUSES = ALL_STATUSES.filter(function (st) { return REGIMES.some(function (r) { return r.status === st; }); });
+    return changed;
+  }
+
+  // Set by applyToday() for tracker and matrix alike, so the two never disagree.
+  function regimeStatusLabel(m) { return m.status; }
   function amlText(m) { return (m.aml ? m.aml + " " : "") + TRAVEL_RULE_NOTE; }
   function datesText(m) {
     var parts = m.dates.map(function (d) {
-      var n = SU.daysUntil(d[1]);
-      return d[0] + ": " + SU.formatDate(d[1]) + (n !== null && n >= 0 ? " (" + SU.formatCountdown(d[1]) + ")" : "");
+      var n = SU.daysUntil(d[1], TODAY);
+      return d[0] + ": " + SU.formatDate(d[1]) + (n !== null && n >= 0 ? " (" + SU.formatCountdown(d[1], TODAY) + ")" : "");
     });
     if (m.datesNote) parts.push(m.datesNote);
     return parts.length ? parts.join("; ") : ND;
@@ -761,7 +792,7 @@
   }
   function isoOf(d) { return d.getFullYear() + "-" + (d.getMonth() < 9 ? "0" : "") + (d.getMonth() + 1) + "-" + (d.getDate() < 10 ? "0" : "") + d.getDate(); }
   function windowStart() {
-    var now = new Date();
+    var now = TODAY;
     if (state.cl === "30" || state.cl === "90") return isoOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(state.cl)));
     if (state.cl === "sep2026") return "2026-09-01";
     if (state.cl === "custom" && SU.parseIsoDate(state.since)) return state.since;
@@ -805,8 +836,16 @@
       : esc(role.why);
   }
 
+  // Drops the inspected cell when its regime is not in the filtered matrix, so
+  // the inspector, shared link and print brief never show a hidden regime.
+  function pruneCell(shown) {
+    var id = state.cell.split(":")[0];
+    if (state.cell && !(shown || matrixShown()).some(function (m) { return m.id === id; })) state.cell = "";
+  }
+
   function renderMatrix() {
     var role = roleById(state.role), shown = matrixShown();
+    pruneCell(shown);
     $("mx-head").innerHTML = '<th scope="col" class="mx-regime-h">Regime</th>' + USE_CASES.map(function (u) {
       var on = role.cols.indexOf(u.id) > -1;
       return '<th scope="col" class="' + (on ? "mx-lens" : "") + '">' + esc(u.label) + (on ? ' <span class="lens-tag">' + esc(role.label) + "</span>" : "") + "</th>";
@@ -819,7 +858,7 @@
       return "<tr>" +
         '<th scope="row" class="mx-regime"><div class="mx-name">' + esc(m.name) + "</div>" +
         '<div class="mx-status"><span class="badge ' + (BADGE[regimeStatusLabel(m)] || "badge-neutral") + '">' + esc(regimeStatusLabel(m)) + "</span>" +
-        (m.effective && SU.daysUntil(m.effective) >= 0 ? ' <span class="countdown">' + esc(SU.formatCountdown(m.effective)) + "</span>" : "") + "</div>" +
+        (m.effective && SU.daysUntil(m.effective, TODAY) >= 0 ? ' <span class="countdown">' + esc(SU.formatCountdown(m.effective, TODAY)) + "</span>" : "") + "</div>" +
         provenanceHtml(m.sources, m.lastVerified) +
         '<button type="button" class="pin-btn no-print" data-pin="' + m.id + '" aria-pressed="' + pinned + '"' +
         (!pinned && full ? ' disabled title="Unpin a regime first: up to 3 can be compared"' : "") + ">" +
@@ -835,6 +874,7 @@
     }).join("");
     $("mx-empty").hidden = !!shown.length;
     document.querySelector(".matrix-table").hidden = !shown.length;
+    $("mx-inspect").hidden = !shown.length;
     renderInspector();
   }
 
@@ -866,7 +906,7 @@
     ["Distribution / tax notes", function (m) { return m.distribution; }],
     ["AML / Travel Rule / Sanctions", amlText],
     ["Key effective dates", datesText],
-    ["Source tier / last verified", function (m) { return TIER_LABEL[bestTier(m.sources)] + " · " + m.lastVerified + (SU.isStale(m.lastVerified, 30) ? " · Verify freshness" : ""); }]
+    ["Source tier / last verified", function (m) { return TIER_LABEL[bestTier(m.sources)] + " · " + m.lastVerified + (SU.isStale(m.lastVerified, 30, TODAY) ? " · Verify freshness" : ""); }]
   ];
 
   function renderCompareBar() {
@@ -911,6 +951,7 @@
   var lastFocus = null;
   function openDrawer() {
     if (state.pins.length < 2) return;
+    checkToday();
     renderCompare();
     lastFocus = document.activeElement;
     $("compare-drawer").hidden = false;
@@ -942,18 +983,18 @@
   function renderDeadlines() {
     var upcoming = CHANGELOG.filter(function (e) { return e.type === "deadline"; });
     $("deadlines").innerHTML = upcoming.map(function (e) {
-      var n = SU.daysUntil(e.date), m = matrixById(e.regime);
+      var n = SU.daysUntil(e.date, TODAY), m = matrixById(e.regime);
       return '<div class="kpi-card deadline' + (n < 0 ? " is-past" : "") + '"><div class="kpi-label">' + esc(m.name) + "</div>" +
-        '<div class="kpi-value">' + esc(SU.formatCountdown(e.date)) + "</div>" +
+        '<div class="kpi-value">' + esc(SU.formatCountdown(e.date, TODAY)) + "</div>" +
         '<div class="kpi-sub"><strong>' + esc(SU.formatDate(e.date)) + "</strong>: " + esc(e.text) +
         (n < 0 ? " This date has passed; verify the current position with the regulator." : "") +
         " Source: " + link(e.src) + "</div></div>";
     }).join("");
-    var next = upcoming.filter(function (e) { return SU.daysUntil(e.date) >= 0; })
+    var next = upcoming.filter(function (e) { return SU.daysUntil(e.date, TODAY) >= 0; })
       .sort(function (a, b) { return a.date < b.date ? -1 : 1; })[0];
     if (next) {
       $("kpi-deadline").textContent = SU.formatDate(next.date);
-      var cd = SU.formatCountdown(next.date);
+      var cd = SU.formatCountdown(next.date, TODAY);
       $("kpi-deadline-sub").textContent = matrixById(next.regime).name + " takes effect " + (cd === "Today" || cd === "Tomorrow" ? cd.toLowerCase() : cd.charAt(0).toLowerCase() + cd.slice(1)) + " (counted from today).";
     } else {
       $("kpi-deadline").textContent = ND;
@@ -977,9 +1018,9 @@
     $("cl-summary").textContent = "Showing " + plural(list.length, "entry").replace("entrys", "entries") + " dated " + windowLabel() +
       (regimesOn < MATRIX.length ? ", for the " + plural(regimesOn, "regime") + " that pass the filters above." : ", across all 5 regimes.");
     $("cl-list").innerHTML = list.length ? list.map(function (e) {
-      var exact = !/^\d{4}-\d{2}$/.test(e.date), n = exact ? SU.daysUntil(e.date) : null;
+      var exact = !/^\d{4}-\d{2}$/.test(e.date), n = exact ? SU.daysUntil(e.date, TODAY) : null;
       return '<li class="cl-entry cl-' + e.type + '"><div class="cl-date"><time datetime="' + e.date + '">' + esc(entryLabel(e)) + "</time>" +
-        (exact ? '<span class="countdown' + (n >= 0 ? " is-upcoming" : "") + '">' + esc(SU.formatCountdown(e.date)) + "</span>" : "") + "</div>" +
+        (exact ? '<span class="countdown' + (n >= 0 ? " is-upcoming" : "") + '">' + esc(SU.formatCountdown(e.date, TODAY)) + "</span>" : "") + "</div>" +
         '<div class="cl-body"><div class="cl-meta"><span class="cl-regime">' + esc(matrixById(e.regime).name) + '</span><span class="badge ' +
         ({ rule: "badge-consult", market: "badge-live", source: "badge-neutral", deadline: "badge-upcoming" })[e.type] + '">' + TYPE_LABEL[e.type] + "</span>" +
         tierPill(SOURCES[e.src][2], "Tier of this source") + "</div>" +
@@ -1000,13 +1041,18 @@
       pin: state.pins, cell: state.cell
     };
   }
-  function syncUrl() { SU.syncUrlState(urlState()); }
+  // settle() first so the URL never carries a stale day's cell or a keyword
+  // whose filtering is still pending.
+  function syncUrl() { settle(); SU.syncUrlState(urlState()); }
 
   function restoreFromUrl() {
     var u = SU.decodeUrlState({ schema: URL_SCHEMA, strict: true });
     function pick(list, allowed) { return (list || []).filter(function (v, i, a) { return allowed.indexOf(v) > -1 && a.indexOf(v) === i; }); }
     state.jurisdiction = pick(u.j, JURISDICTIONS);
-    state.status = pick(u.st, STATUSES);
+    // Validate against every supported status, not just today's: a link made
+    // before a dated status changed keeps its filter (and may match nothing)
+    // instead of silently widening to every regime.
+    state.status = pick(u.st, ALL_STATUSES);
     state.pillar = pick(u.p, PILLARS);
     state.q = typeof u.q === "string" ? u.q.slice(0, 120) : "";
     $("q").value = state.q;
@@ -1016,6 +1062,7 @@
     state.pins = pick(u.pin, MATRIX.map(function (m) { return m.id; })).slice(0, 3);
     var c = typeof u.cell === "string" ? u.cell.split(":") : [];
     state.cell = c.length === 2 && matrixById(c[0]) && USE_CASES.some(function (x) { return x.id === c[1]; }) ? u.cell : "";
+    pruneCell();
   }
 
   function filterSummary() {
@@ -1029,6 +1076,7 @@
   }
 
   function exportCsv() {
+    settle();
     var rows = matrixShown().map(function (m) {
       var row = {
         regime: m.name, jurisdiction: m.jurisdiction, status: regimeStatusLabel(m),
@@ -1051,13 +1099,23 @@
         { key: "dates", label: "Key dates" }, { key: "tier", label: "Source tier" },
         { key: "verified", label: "Last verified" }, { key: "freshness", label: "Freshness" }, { key: "urls", label: "Source URLs" }
       ]);
-    SU.downloadCsv("stablecoin-regime-matrix-" + isoOf(new Date()) + ".csv", headers, rows);
+    SU.downloadCsv("stablecoin-regime-matrix-" + TODAY_KEY + ".csv", headers, rows);
     SU.showToast("Exported " + plural(rows.length, "regime") + " to CSV", "success");
     log("exported", rows.map(function (r) { return r.regime; }).join("; "));
   }
 
-  function printBrief() {
+  /* Brings every view up to date before anything is printed, exported or
+     shared: applies a keyword still waiting on its debounce, then re-checks
+     the shared TODAY (re-rendering and pruning the inspected cell if either
+     changed the result). */
+  function settle() { flushSearch(); checkToday(); }
+
+  // Header/footer for the print brief, built from the current filters and
+  // shared TODAY. print: false refreshes them without opening the dialog.
+  function preparePrint(print) {
     SU.preparePrintHeader({
+      print: print,
+      today: TODAY,
       kicker: "External Engine · Board brief",
       title: "APAC & US Stablecoin Regulatory Brief",
       subtitle: "Regime × use-case applicability, regulatory changelog and live deadlines across MAS, HKMA, Japan FSA, UAE and the US GENIUS Act.",
@@ -1065,7 +1123,18 @@
       scope: "Statuses restate only what the cited public sources say; “Not stated in cited sources” means those sources are silent, not that no rule exists; “Live with licensed tokens (no user licence stated in sources)” records live activity, not a legal conclusion that it is permitted. DIFC / DFSA and AML / Travel Rule / sanctions rules are not covered in the cited sources beyond the notes shown. Sources last verified " + SU.formatDate(LAST_VERIFIED) + ". Countdowns are computed on the print date. Not legal, regulatory or investment advice.",
       source: "Sources: public regulator, issuer and secondary publications listed under Sources and methodology"
     });
+  }
+
+  function printBrief() {
+    settle();
+    preparePrint(true);
     log("printed", state.pins.slice());
+  }
+  // Native print (Ctrl/Cmd+P or browser menu): rebuild the header and footer
+  // too, so they never keep an earlier day's date or filters.
+  function onBeforePrint() {
+    settle();
+    preparePrint(false);
   }
 
   /* ----------------------------------------------------------------- events */
@@ -1077,14 +1146,24 @@
     if (i > -1) list.splice(i, 1); else list.push(b.dataset.value);
     applyFilters();
   });
-  var searchTimer;
+  var searchTimer = null;
   $("q").addEventListener("input", function () {
     state.q = this.value;
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(applyFilters, 200);
+    searchTimer = setTimeout(function () { searchTimer = null; applyFilters(); }, 200);
   });
+  // Applies a keyword still waiting on its debounce right away, so the views,
+  // inspected cell and URL all match state.q before it is read.
+  function flushSearch() {
+    if (!searchTimer) return;
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    state.q = $("q").value;
+    applyFilters();
+  }
   function clearFilters() {
     clearTimeout(searchTimer);
+    searchTimer = null;
     state.jurisdiction = []; state.status = []; state.pillar = []; state.q = ""; $("q").value = "";
   }
   $("reset").addEventListener("click", function () { clearFilters(); applyFilters(); $("q").focus(); });
@@ -1191,11 +1270,13 @@
   $("cl-window").addEventListener("click", function (e) {
     var b = e.target.closest("[data-cl]");
     if (!b) return;
+    checkToday();
     state.cl = b.dataset.cl;
     renderChangelog(); syncUrl();
     if (state.cl === "custom") $("cl-since").focus();
   });
   $("cl-since").addEventListener("change", function () {
+    checkToday();
     state.since = SU.parseIsoDate(this.value) ? this.value : "";
     renderChangelog(); syncUrl();
   });
@@ -1203,11 +1284,51 @@
   $("btn-csv").addEventListener("click", exportCsv);
   $("btn-print").addEventListener("click", printBrief);
   $("btn-share").addEventListener("click", function () {
+    settle();
     SU.copyShareLink(urlState(), this);
     log("shared link", "");
   });
 
-  $("as-of").textContent = "Sources verified " + SU.formatDate(LAST_VERIFIED) + " · As of " + SU.formatToday();
+  /* ------------------------------------------------------- day rollover
+     When the local date changes (midnight with the page open, or returning
+     to a tab after a day or more), applyToday() rederives every dated status
+     and every view that shows one is re-rendered together. */
+
+  function renderAsOf() {
+    $("as-of").textContent = "Sources verified " + SU.formatDate(LAST_VERIFIED) + " · As of " + SU.formatToday(TODAY);
+  }
+  function refreshForToday() {
+    renderAsOf();
+    renderPills();
+    renderDeadlines();
+    renderTracker();
+    renderMatrix();
+    renderChangelog();
+    renderTimeline();
+    if (!$("compare-drawer").hidden) renderCompare();
+    syncUrl();
+  }
+  function checkToday() { if (applyToday()) refreshForToday(); }
+
+  var dayTimer;
+  function scheduleMidnight() {
+    clearTimeout(dayTimer);
+    var n = new Date(), next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1);
+    // 1s after local midnight; checkToday() is a no-op if the timer fires early.
+    dayTimer = setTimeout(function () { checkToday(); scheduleMidnight(); }, Math.max(1000, next - n + 1000));
+  }
+  function onReturn() {
+    if (document.visibilityState === "hidden") return;
+    checkToday();
+    scheduleMidnight(); // timers may have been throttled while hidden
+  }
+  document.addEventListener("visibilitychange", onReturn);
+  window.addEventListener("focus", onReturn);
+  window.addEventListener("pageshow", onReturn);
+  window.addEventListener("beforeprint", onBeforePrint);
+
+  applyToday();
+  renderAsOf();
   restoreFromUrl();
   renderPills();
   renderStatic();
@@ -1217,4 +1338,5 @@
   applyFilters();
   renderTimeline();
   renderChart();
+  scheduleMidnight();
 })();
