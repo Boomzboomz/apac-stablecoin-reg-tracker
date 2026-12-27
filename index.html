@@ -119,17 +119,19 @@
       <div class="section-head"><h2 id="tracker-h">Regulatory tracker</h2></div>
 
       <div class="card card-flush" id="table-card">
-        <table class="data-table reg-table" role="table" aria-label="Stablecoin regimes compared">
-          <thead role="rowgroup"><tr role="row">
-            <th role="columnheader" scope="col">Regime</th>
-            <th role="columnheader" scope="col">Status</th>
-            <th role="columnheader" scope="col">Who can issue</th>
-            <th role="columnheader" scope="col">Reserves &amp; MMF</th>
-            <th role="columnheader" scope="col">Redemption &amp; yield</th>
-            <th role="columnheader" scope="col" class="num">Key date</th>
-          </tr></thead>
-          <tbody id="rows" role="rowgroup"></tbody>
-        </table>
+        <div class="table-wrap reg-table-wrap" id="reg-table-wrap" tabindex="0" role="region" aria-label="Regulatory tracker table, scrolls sideways on narrow screens">
+          <table class="data-table reg-table" role="table" aria-label="Stablecoin regimes compared">
+            <thead role="rowgroup"><tr role="row">
+              <th role="columnheader" scope="col">Regime</th>
+              <th role="columnheader" scope="col">Status</th>
+              <th role="columnheader" scope="col">Who can issue</th>
+              <th role="columnheader" scope="col">Reserves &amp; MMF</th>
+              <th role="columnheader" scope="col">Redemption &amp; yield</th>
+              <th role="columnheader" scope="col" class="num">Key date</th>
+            </tr></thead>
+            <tbody id="rows" role="rowgroup"></tbody>
+          </table>
+        </div>
         <div class="empty-state" id="empty" hidden></div>
       </div>
       <p class="table-note">“Not stated in cited sources” means the sources cited on this page do not state it. It does not mean the regulator has no rule, so check the regulator’s own text before relying on it.</p>

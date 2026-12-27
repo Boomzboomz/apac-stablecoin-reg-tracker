@@ -22,6 +22,16 @@ python3 -m http.server 8000
 
 Then open <http://localhost:8000> in a browser.
 
+## Tests
+
+Regression tests use only Node's built-in test runner (Node 18+), with no dependencies:
+
+```bash
+node --test
+```
+
+They load `suite-utils.js` and `app.js` unmodified into a sandbox with a fake DOM and clock. They cover the local-midnight status rollover, restoring shared status filters, how the tracker table wraps and scrolls, and clearing the matrix inspector.
+
 ## Files
 
 | File | Purpose |
@@ -30,6 +40,8 @@ Then open <http://localhost:8000> in a browser.
 | `styles.css` | Layout, components and local font loading |
 | `tokens.css` | Shared design tokens (colours, type, spacing) |
 | `app.js` | Data, filters and rendering |
+| `suite-utils.js` | Shared helpers: CSV, URL state, dates, print header |
+| `tests/` | Node regression tests (`node --test`) |
 | `fonts/` | Inter and Source Serif 4 (SIL Open Font License), served locally so the page works offline |
 
 ## Data and sources

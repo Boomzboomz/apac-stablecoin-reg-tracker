@@ -611,6 +611,7 @@
    * meta.scope      scope / caveat note
    * meta.source     attribution for the print-only .print-brief-footer
    * meta.print      false to update the header without opening the dialog
+   * meta.today      Date used for "As of" / "Printed" (defaults to now)
    *
    * Returns the header element.
    */
@@ -636,7 +637,7 @@
       wrap.appendChild(el("dd", null, value));
       dl.appendChild(wrap);
     }
-    row("As of", formatToday());
+    row("As of", formatToday(m.today));
     row("Filters", summariseFilters(m.filters) || "None (all records)");
     header.appendChild(dl);
 
@@ -648,7 +649,7 @@
         footer = el("footer", "print-brief-footer");
         root.appendChild(footer);
       }
-      footer.textContent = m.source + " · Printed " + formatToday();
+      footer.textContent = m.source + " · Printed " + formatToday(m.today);
     } else if (footer) {
       footer.textContent = "";
     }
