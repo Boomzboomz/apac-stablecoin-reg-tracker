@@ -1276,8 +1276,11 @@
     if (state.cl === "custom") $("cl-since").focus();
   });
   $("cl-since").addEventListener("change", function () {
+    // Read and validate the entered date before checkToday(): a day rollover
+    // re-renders the changelog, which writes state.since back into this input.
+    var v = this.value;
+    state.since = SU.parseIsoDate(v) ? v : "";
     checkToday();
-    state.since = SU.parseIsoDate(this.value) ? this.value : "";
     renderChangelog(); syncUrl();
   });
 

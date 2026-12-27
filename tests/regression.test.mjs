@@ -1,4 +1,4 @@
-// Regression tests for the review Must-Fix findings (rounds 1 and 2).
+// Regression tests for the review Must-Fix findings (rounds 1 to 3).
 // Zero dependencies: node:test + node:assert + node:vm. Run with `node --test`.
 //
 // app.js and suite-utils.js are loaded unmodified into a vm context with a
@@ -546,6 +546,62 @@ test("R2-2: a custom changelog date after midnight also re-checks TODAY", () => 
   fire(app.$("cl-since"), "change");
   assert.match(app.$("cl-list").innerHTML, /countdown[^"]*">Today</);
   assert.doesNotMatch(app.$("cl-list").innerHTML, /Tomorrow/);
+});
+
+/* ==== Round 3, MF-1: the custom date entered after midnight is not lost */
+
+test("R3-1: custom date chosen after midnight (timer not fired) is kept in state, list, countdown and URL", () => {
+  const app = boot({ now: local(2027, 1, 17, 22), search: "?cl=custom&since=2026-09-01" });
+  assert.equal(app.params().get("since"), "2026-09-01");
+  app.setNow(local(2027, 1, 18, 0, 30));
+  app.$("cl-since").value = "2027-01-01";
+  fire(app.$("cl-since"), "change");
+  assert.equal(app.$("cl-since").value, "2027-01-01", "input keeps the entered date");
+  assert.match(app.$("cl-summary").textContent, /^Showing 1 entry dated since 1 Jan 2027/);
+  const list = app.$("cl-list").innerHTML;
+  assert.equal((list.match(/class="cl-entry/g) || []).length, 1);
+  assert.match(list, /datetime="2027-01-18"[^]*?countdown[^"]*">Today</);
+  assert.doesNotMatch(list, /Tomorrow/);
+  assert.equal(app.params().get("cl"), "custom");
+  assert.equal(app.params().get("since"), "2027-01-01");
+  assert.equal(app.share().get("since"), "2027-01-01");
+  // The rest of the page also moved to the new day.
+  assert.ok(app.trackerStatusBadges().includes(REACHED));
+});
+
+test("R3-1: custom date from an empty start after midnight is kept", () => {
+  const app = boot({ now: local(2027, 1, 17, 22), search: "?cl=custom" });
+  assert.equal(app.params().get("since"), null);
+  app.setNow(local(2027, 1, 18, 0, 30));
+  app.$("cl-since").value = "2027-01-01";
+  fire(app.$("cl-since"), "change");
+  assert.equal(app.$("cl-since").value, "2027-01-01");
+  assert.match(app.$("cl-summary").textContent, /^Showing 1 entry/);
+  assert.equal(app.params().get("since"), "2027-01-01");
+});
+
+test("R3-1: clearing or mistyping the custom date after midnight clears the window, not restores the old date", () => {
+  for (const bad of ["", "2027-13-45", "not-a-date"]) {
+    const app = boot({ now: local(2027, 1, 17, 22), search: "?cl=custom&since=2027-01-01" });
+    assert.match(app.$("cl-summary").textContent, /^Showing 1 entry/);
+    app.setNow(local(2027, 1, 18, 0, 30));
+    app.$("cl-since").value = bad;
+    fire(app.$("cl-since"), "change");
+    assert.equal(app.$("cl-since").value, "", `input cleared for ${JSON.stringify(bad)}`);
+    assert.doesNotMatch(app.$("cl-summary").textContent, /^Showing 1 entry/, `old window not restored for ${JSON.stringify(bad)}`);
+    assert.doesNotMatch(app.$("cl-summary").textContent, /1 Jan 2027/);
+    assert.equal(app.params().get("cl"), "custom");
+    assert.equal(app.params().get("since"), null);
+    assert.doesNotMatch(app.$("cl-list").innerHTML, /Tomorrow/);
+  }
+});
+
+test("R3-1: same custom date change without a rollover still works", () => {
+  const app = boot({ now: local(2027, 1, 17, 22), search: "?cl=custom" });
+  app.$("cl-since").value = "2027-01-01";
+  fire(app.$("cl-since"), "change");
+  assert.equal(app.params().get("since"), "2027-01-01");
+  assert.match(app.$("cl-list").innerHTML, /countdown[^"]*">Tomorrow</);
 });
 
 test("R2-2: opening the comparison drawer after midnight shows today's status and countdown", () => {
